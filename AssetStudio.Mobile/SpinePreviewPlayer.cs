@@ -170,8 +170,8 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
         {
             var x = (int)MathF.Round(region.X * scaleX);
             var y = (int)MathF.Round(region.Y * scaleY);
-            var width = (int)MathF.Round(region.Width * scaleX);
-            var height = (int)MathF.Round(region.Height * scaleY);
+            var width = (int)MathF.Round((region.Rotated ? region.Height : region.Width) * scaleX);
+            var height = (int)MathF.Round((region.Rotated ? region.Width : region.Height) * scaleY);
 
             x = Math.Clamp(x, 0, texture.Width);
             y = Math.Clamp(y, 0, texture.Height);
