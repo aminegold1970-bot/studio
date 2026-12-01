@@ -500,64 +500,6 @@ namespace AssetStudio
             return sb.Length == 0 ? "0" : sb.ToString();
         }
 
-            if (m_State.offsetFactor.val != 0f || m_State.offsetUnits.val != 0f)
-            {
-                sb.Append($"  Offset {m_State.offsetFactor.val}, {m_State.offsetUnits.val}\n");
-            }
-
-            if (m_State.stencilRef.val != 0f ||
-                m_State.stencilReadMask.val != 255f ||
-                m_State.stencilWriteMask.val != 255f ||
-                m_State.stencilOp.pass.val != 0f ||
-                m_State.stencilOp.fail.val != 0f ||
-                m_State.stencilOp.zFail.val != 0f ||
-                m_State.stencilOp.comp.val != 8f ||
-                m_State.stencilOpFront.pass.val != 0f ||
-                m_State.stencilOpFront.fail.val != 0f ||
-                m_State.stencilOpFront.zFail.val != 0f ||
-                m_State.stencilOpFront.comp.val != 8f ||
-                m_State.stencilOpBack.pass.val != 0f ||
-                m_State.stencilOpBack.fail.val != 0f ||
-                m_State.stencilOpBack.zFail.val != 0f ||
-                m_State.stencilOpBack.comp.val != 8f)
-            {
-                sb.Append("  Stencil {\n");
-                if (m_State.stencilRef.val != 0f)
-                {
-                    sb.Append($"   Ref {m_State.stencilRef.val}\n");
-                }
-                if (m_State.stencilReadMask.val != 255f)
-                {
-                    sb.Append($"   ReadMask {m_State.stencilReadMask.val}\n");
-                }
-                if (m_State.stencilWriteMask.val != 255f)
-                {
-                    sb.Append($"   WriteMask {m_State.stencilWriteMask.val}\n");
-                }
-                if (m_State.stencilOp.pass.val != 0f ||
-                    m_State.stencilOp.fail.val != 0f ||
-                    m_State.stencilOp.zFail.val != 0f ||
-                    m_State.stencilOp.comp.val != 8f)
-                {
-                    sb.Append(ConvertSerializedStencilOp(m_State.stencilOp, ""));
-                }
-                if (m_State.stencilOpFront.pass.val != 0f ||
-                    m_State.stencilOpFront.fail.val != 0f ||
-                    m_State.stencilOpFront.zFail.val != 0f ||
-                    m_State.stencilOpFront.comp.val != 8f)
-                {
-                    sb.Append(ConvertSerializedStencilOp(m_State.stencilOpFront, "Front"));
-                }
-                if (m_State.stencilOpBack.pass.val != 0f ||
-                    m_State.stencilOpBack.fail.val != 0f ||
-                    m_State.stencilOpBack.zFail.val != 0f ||
-                    m_State.stencilOpBack.comp.val != 8f)
-                {
-                    sb.Append(ConvertSerializedStencilOp(m_State.stencilOpBack, "Back"));
-                }
-                sb.Append("  }\n");
-            }
-
             if (m_State.fogMode != FogMode.Unknown ||
                 m_State.fogColor.x.val != 0f ||
                 m_State.fogColor.y.val != 0f ||
