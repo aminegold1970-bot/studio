@@ -278,11 +278,15 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
         Live2DModel.AtlasInfo atlas)
     {
         using var texture = SixLabors.ImageSharp.Image.Load<Rgba32>(texturePng);
-        // Some bundled NIKKE atlases omit page-level size metadata. Since the
-        // matching texture is selected alongside the atlas, its dimensions are
-        // the authoritative fallback for converting atlas coordinates to pixels.
-        var pageWidth = atlas.PageWidth > 0 ? atlas.PageWidth : texture.Width;
-        var pageHeight = atlas.PageHeight > 0 ? atlas.PageHeight : texture.Height;
+        // Some bundled NIKKE atlases omit page-level size metadata. Region
+        // coordinates can still reveal that the logical atlas page was larger
+        // than the selected (possibly downscaled) texture.
+        var pageWidth = atlas.PageWidth > 0
+            ? atlas.PageWidth
+            : InferPageDimension(atlas.Regions, texture.Width, horizontal: true);
+        var pageHeight = atlas.PageHeight > 0
+            ? atlas.PageHeight
+            : InferPageDimension(atlas.Regions, texture.Height, horizontal: false);
         var scaleX = texture.Width / (float)pageWidth;
         var scaleY = texture.Height / (float)pageHeight;
 
@@ -311,6 +315,29 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
         }
 
         return result;
+    }
+
+    private static int InferPageDimension(
+        IReadOnlyList<Live2DModel.AtlasRegion> regions,
+        int textureDimension,
+        bool horizontal)
+    {
+        long largestExtent = textureDimension;
+        foreach (var region in regions)
+        {
+            var packedWidth = region.Rotated ? region.Height : region.Width;
+            var packedHeight = region.Rotated ? region.Width : region.Height;
+            var extent = horizontal ? (long)region.X + packedWidth : (long)region.Y + packedHeight;
+            largestExtent = Math.Max(largestExtent, extent);
+        }
+
+        if (largestExtent >= 1L << 30)
+            return (int)largestExtent;
+
+        var page = 1;
+        while (page < largestExtent)
+            page <<= 1;
+        return Math.Max(textureDimension, page);
     }
 
     private static string GetImageSize(byte[] png)
