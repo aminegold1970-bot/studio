@@ -280,11 +280,19 @@ namespace AssetStudio
                         Helper.AddPropertyName(nodes, name, indent);
                         break;
                     case "UnityEngine.LazyLoadReference`1":
-                        var typeDef = typeRef.Resolve()
-                            ?? throw new NotSupportedException($"Could not resolve serialized Unity type '{typeRef.FullName}'.");
-                        nodes.Add(new TypeTreeNode(typeRef.Name, name, indent, align));
-                        nodes.AddRange(new TypeDefinitionConverter(typeDef, Helper, indent + 1).ConvertToTypeTreeNodes());
-                        break;
+                        {
+                            var typeDef = typeRef.Resolve();
+                            if (typeDef != null)
+                            {
+                                nodes.Add(new TypeTreeNode(typeRef.Name, name, indent, align));
+                                nodes.AddRange(new TypeDefinitionConverter(typeDef, Helper, indent + 1).ConvertToTypeTreeNodes());
+                            }
+                            else
+                            {
+                                Helper.AddPPtr(nodes, name, indent);
+                            }
+                            break;
+                        }
                     default:
                         {
                             var typeDef = typeRef.Resolve();
