@@ -18,12 +18,11 @@ internal static class SpineSkeletonReader
             return Live2DModel.DescribeSkeleton(bytes);
 
         var version = ReadVersion(bytes);
-        return version switch
-        {
-            "4.0" => Read40(bytes, atlasText),
-            "4.1" => Read41(bytes, atlasText),
-            _ => Empty($"Unsupported Spine skeleton version: {version}. This viewer supports Spine 4.0 and 4.1.")
-        };
+        if (version.StartsWith("4.0", StringComparison.Ordinal))
+            return Read40(bytes, atlasText);
+        if (version.StartsWith("4.1", StringComparison.Ordinal))
+            return Read41(bytes, atlasText);
+        return Empty($"Unsupported Spine skeleton version: {version}. This viewer supports Spine 4.0 and 4.1.");
     }
 
     private static string ReadVersion(byte[] bytes)

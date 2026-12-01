@@ -96,6 +96,8 @@ public partial class MainPage : ContentPage
     private readonly List<AssetRow> _selectedAssets = new();
     private CancellationTokenSource? _previewCancellation;
     private string? _live2DTexturePath;
+    private SpinePreviewPlayer? _live2DPlayer;
+    private IDispatcherTimer? _live2DAnimationTimer;
     private bool _showingDump;
     private bool _showingEmptyPreview = true;
     private MobileImageFormat _textureExportFormat = MobileImageFormat.Png;
@@ -1349,7 +1351,11 @@ public partial class MainPage : ContentPage
         TextureChannelsButton.IsVisible = false;
         OpenFullTexturePreviewButton.IsVisible = false;
         Live2DPreviewFrame.IsVisible = false;
-        Live2DTextureImage.Source = null;
+        _live2DAnimationTimer?.Stop();
+        _live2DAnimationTimer = null;
+        Live2DSpineView.Drawable = null;
+        _live2DPlayer?.Dispose();
+        _live2DPlayer = null;
         Live2DStatusLabel.Text = string.Empty;
         Live2DDetailsLabel.Text = string.Empty;
         TryDeleteLive2DTexture();
@@ -2416,14 +2422,28 @@ public partial class MainPage : ContentPage
             if (!IsCurrentLive2DSelection(match)) return;
 
             var atlasInfo = await Task.Run(() => Live2DModel.ParseAtlas(atlasText));
-            var skeletonInfo = await Task.Run(() => SpineSkeletonReader.Describe(skeletonBytes, atlasText));
-            if (!IsCurrentLive2DSelection(match)) return;
+            var player = await Task.Run(() => SpinePreviewPlayer.Load(
+                skeletonBytes, atlasText, texturePath));
+            if (!IsCurrentLive2DSelection(match))
+            {
+                player.Dispose();
+                return;
+            }
 
-            Live2DTextureImage.Source = ImageSource.FromFile(texturePath);
-            Live2DDetailsLabel.Text = Live2DModel.BuildDetails(
-                match.Texture.Name, (texture.m_Width, texture.m_Height), atlasInfo, skeletonInfo);
-            Live2DStatusLabel.Text =
-                $"Showing {match.Identity} · {atlasInfo.Regions.Count} region(s) · {skeletonInfo.BoneCount} bone(s)";
+            _live2DPlayer = player;
+            Live2DSpineView.Drawable = player;
+            Live2DSpineView.Invalidate();
+            var skeletonInfo = player.SkeletonInfo;
+            Live2DDetailsLabel.Text =
+                $"{skeletonInfo.Kind} · {skeletonInfo.BoneCount} bones · {skeletonInfo.SlotCount} slots · " +
+                $"{skeletonInfo.AnimationCount} animations · {atlasInfo.Regions.Count} atlas regions";
+            Live2DStatusLabel.Text = skeletonInfo.AnimationCount > 0
+                ? $"Playing {skeletonInfo.AnimationSummary.Split(',', 2)[0].Trim()} · {match.Identity}"
+                : $"Showing setup pose · {match.Identity} (no animations in skeleton)";
+            _live2DAnimationTimer = Dispatcher.CreateTimer();
+            _live2DAnimationTimer.Interval = TimeSpan.FromMilliseconds(33);
+            _live2DAnimationTimer.Tick += (_, _) => Live2DSpineView.Invalidate();
+            _live2DAnimationTimer.Start();
             PreviewDetails.Text = string.Empty;
             StatusLabel.Text = $"Live2D viewer started: {match.Identity}";
         }

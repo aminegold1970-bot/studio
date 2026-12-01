@@ -5,9 +5,7 @@ using Newtonsoft.Json.Linq;
 namespace AssetStudioMobile;
 
 /// <summary>
-/// Parsing helpers for the in-app Live2D/Spine viewer. The app does not ship
-/// the proprietary Cubism runtime, so this summarizes atlas and skeleton data
-/// for a static preview instead of deforming meshes or playing animations.
+/// Parsing and summary helpers for the in-app Spine viewer.
 /// </summary>
 internal static class Live2DModel
 {
@@ -74,7 +72,8 @@ internal static class Live2DModel
             .Where(line => line.Length > 0)
             .ToArray();
         return lines.Any(line => line.StartsWith("size:", StringComparison.OrdinalIgnoreCase))
-            && lines.Any(line => line.StartsWith("xy:", StringComparison.OrdinalIgnoreCase));
+            && (lines.Any(line => line.StartsWith("xy:", StringComparison.OrdinalIgnoreCase))
+                || lines.Any(line => line.StartsWith("bounds:", StringComparison.OrdinalIgnoreCase)));
     }
 
     public static string BuildDetails(
@@ -184,10 +183,18 @@ internal static class Live2DModel
                 var width = 0;
                 var height = 0;
                 var rotated = false;
-                if (block.Properties.TryGetValue("xy", out var xy))
-                    TryParsePair(xy, out x, out y);
-                if (block.Properties.TryGetValue("size", out var size))
-                    TryParsePair(size, out width, out height);
+                if (block.Properties.TryGetValue("bounds", out var bounds)
+                    && TryParseRectangle(bounds, out x, out y, out width, out height))
+                {
+                    // Spine's newer atlas writer combines xy and size into bounds.
+                }
+                else
+                {
+                    if (block.Properties.TryGetValue("xy", out var xy))
+                        TryParsePair(xy, out x, out y);
+                    if (block.Properties.TryGetValue("size", out var size))
+                        TryParsePair(size, out width, out height);
+                }
                 if (block.Properties.TryGetValue("rotate", out var rotate))
                     rotated = !rotate.Equals("false", StringComparison.OrdinalIgnoreCase) && rotate != "0";
                 regions.Add(new AtlasRegion(block.Header, x, y, width, height, rotated));
@@ -267,6 +274,17 @@ internal static class Live2DModel
         return parts.Length == 2
                && int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out first)
                && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out second);
+    }
+
+    private static bool TryParseRectangle(string value, out int x, out int y, out int width, out int height)
+    {
+        x = y = width = height = 0;
+        var parts = value.Split(',', StringSplitOptions.TrimEntries);
+        return parts.Length == 4
+               && int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out x)
+               && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out y)
+               && int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out width)
+               && int.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out height);
     }
 
     private static string ReadNullTerminatedString(byte[] bytes, int index)

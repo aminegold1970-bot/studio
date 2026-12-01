@@ -173,19 +173,13 @@
                             </Grid>
                         </Border>
                         <Border x:Name="Live2DPreviewFrame" IsVisible="False" BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E1E1E}" Stroke="{AppThemeBinding Light=#C8C8C8, Dark=#3F3F3F}" StrokeThickness="1" Padding="8">
-                            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                            <Grid RowDefinitions="Auto,220,Auto,Auto,Auto" RowSpacing="6">
                                 <Label Text="Live2D / Spine model" TextColor="{AppThemeBinding Light=#202020, Dark=#F2F2F2}" FontAttributes="Bold"/>
-                                <Grid Grid.Row="1" HeightRequest="220">
-                                    <Image x:Name="Live2DTextureImage" Aspect="AspectFit" HeightRequest="220"/>
-                                    <ScrollView Margin="6" Padding="6,4" HeightRequest="150"
-                                                BackgroundColor="#66FFFFFF"
-                                                HorizontalScrollBarVisibility="Never" VerticalScrollBarVisibility="Never">
-                                        <Label x:Name="Live2DDetailsLabel" Text="" TextColor="#202020" FontSize="10" LineBreakMode="WordWrap"/>
-                                    </ScrollView>
-                                </Grid>
+                                <GraphicsView x:Name="Live2DSpineView" Grid.Row="1"
+                                              BackgroundColor="{AppThemeBinding Light=#F4F4F4, Dark=#292929}"/>
                                 <Label x:Name="Live2DStatusLabel" Grid.Row="2" Text="Preparing model…" TextColor="{AppThemeBinding Light=#2878C8, Dark=#4FA3F7}" FontSize="11"/>
-                                <Label Grid.Row="3" Text="Static preview: runtime deformation and animation playback require the proprietary Live2D/Cubism engine." TextColor="{AppThemeBinding Light=#888888, Dark=#888888}" FontSize="9"/>
-                                <Label Grid.Row="4" Text="Static in-app viewer. Select other matching assets to reload." TextColor="{AppThemeBinding Light=#888888, Dark=#888888}" FontSize="9"/>
+                                <Label x:Name="Live2DDetailsLabel" Grid.Row="3" Text="" TextColor="{AppThemeBinding Light=#555555, Dark=#BBBBBB}" FontSize="10" LineBreakMode="WordWrap"/>
+                                <Label Grid.Row="4" Text="Spine playback is supported for 4.0/4.1. Mesh deformation and clipping are approximated." TextColor="{AppThemeBinding Light=#888888, Dark=#888888}" FontSize="9"/>
                             </Grid>
                         </Border>
                         <Border x:Name="TextPreviewFrame" IsVisible="False" BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E1E1E}" Stroke="{AppThemeBinding Light=#C8C8C8, Dark=#3F3F3F}" StrokeThickness="1" Padding="8">
