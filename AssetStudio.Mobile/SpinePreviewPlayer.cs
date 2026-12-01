@@ -158,12 +158,14 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
         string texturePath,
         Live2DModel.AtlasInfo atlas)
     {
-        if (atlas.PageWidth <= 0 || atlas.PageHeight <= 0)
-            throw new InvalidDataException("The atlas page is missing valid size metadata.");
-
         using var texture = SixLabors.ImageSharp.Image.Load<Rgba32>(texturePath);
-        var scaleX = texture.Width / (float)atlas.PageWidth;
-        var scaleY = texture.Height / (float)atlas.PageHeight;
+        // Some bundled NIKKE atlases omit page-level size metadata. Since the
+        // matching texture is selected alongside the atlas, its dimensions are
+        // the authoritative fallback for converting atlas coordinates to pixels.
+        var pageWidth = atlas.PageWidth > 0 ? atlas.PageWidth : texture.Width;
+        var pageHeight = atlas.PageHeight > 0 ? atlas.PageHeight : texture.Height;
+        var scaleX = texture.Width / (float)pageWidth;
+        var scaleY = texture.Height / (float)pageHeight;
 
         var result = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var region in atlas.Regions)
