@@ -500,69 +500,6 @@ namespace AssetStudio
             return sb.Length == 0 ? "0" : sb.ToString();
         }
 
-            if (m_State.fogMode != FogMode.Unknown ||
-                m_State.fogColor.x.val != 0f ||
-                m_State.fogColor.y.val != 0f ||
-                m_State.fogColor.z.val != 0f ||
-                m_State.fogColor.w.val != 0f ||
-                m_State.fogDensity.val != 0f ||
-                m_State.fogStart.val != 0f ||
-                m_State.fogEnd.val != 0f)
-            {
-                sb.Append("  Fog {\n");
-                if (m_State.fogMode != FogMode.Unknown)
-                {
-                    sb.Append("   Mode ");
-                    switch (m_State.fogMode)
-                    {
-                        case FogMode.Disabled:
-                            sb.Append("Off");
-                            break;
-                        case FogMode.Linear:
-                            sb.Append("Linear");
-                            break;
-                        case FogMode.Exp:
-                            sb.Append("Exp");
-                            break;
-                        case FogMode.Exp2:
-                            sb.Append("Exp2");
-                            break;
-                    }
-                    sb.Append("\n");
-                }
-                if (m_State.fogColor.x.val != 0f ||
-                    m_State.fogColor.y.val != 0f ||
-                    m_State.fogColor.z.val != 0f ||
-                    m_State.fogColor.w.val != 0f)
-                {
-                    sb.AppendFormat("   Color ({0},{1},{2},{3})\n",
-                        m_State.fogColor.x.val.ToString(CultureInfo.InvariantCulture),
-                        m_State.fogColor.y.val.ToString(CultureInfo.InvariantCulture),
-                        m_State.fogColor.z.val.ToString(CultureInfo.InvariantCulture),
-                        m_State.fogColor.w.val.ToString(CultureInfo.InvariantCulture));
-                }
-                if (m_State.fogDensity.val != 0f)
-                {
-                    sb.Append($"   Density {m_State.fogDensity.val.ToString(CultureInfo.InvariantCulture)}\n");
-                }
-                if (m_State.fogStart.val != 0f ||
-                    m_State.fogEnd.val != 0f)
-                {
-                    sb.Append($"   Range {m_State.fogStart.val.ToString(CultureInfo.InvariantCulture)}, {m_State.fogEnd.val.ToString(CultureInfo.InvariantCulture)}\n");
-                }
-                sb.Append("  }\n");
-            }
-
-            if (m_State.lighting)
-            {
-                sb.Append($"  Lighting {(m_State.lighting ? "On" : "Off")}\n");
-            }
-
-            sb.Append($"  GpuProgramID {m_State.gpuProgramID}\n");
-
-            return sb.ToString();
-        }
-
         private static string ConvertSerializedStencilOp(SerializedStencilOp stencilOp, string suffix)
         {
             var sb = new StringBuilder();
