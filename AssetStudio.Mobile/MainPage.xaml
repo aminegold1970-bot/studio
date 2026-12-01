@@ -1,8 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="AssetStudioMobile.MainPage" Shell.NavBarIsVisible="False" BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E1E1E}">
     <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="0" ColumnDefinitions="*">
-        <Grid Grid.Row="0" HeightRequest="44" BackgroundColor="{AppThemeBinding Light=#F0F0F0, Dark=#2C2C2C}">
-            <ScrollView x:Name="MenuScroll" HeightRequest="44" Orientation="Horizontal" BackgroundColor="{AppThemeBinding Light=#F0F0F0, Dark=#2C2C2C}"
+        <Grid Grid.Row="0" HeightRequest="44" ColumnDefinitions="*,Auto" BackgroundColor="{AppThemeBinding Light=#F0F0F0, Dark=#2C2C2C}">
+            <ScrollView x:Name="MenuScroll" Grid.Column="0" HeightRequest="44" Orientation="Horizontal" BackgroundColor="{AppThemeBinding Light=#F0F0F0, Dark=#2C2C2C}"
                         SizeChanged="OnMenuScrollSizeChanged" Scrolled="OnMenuScrollScrolled">
                 <HorizontalStackLayout Padding="4,0" Spacing="0" SizeChanged="OnMenuScrollSizeChanged">
                     <Button Text="File" Clicked="OnFileMenuClicked" Style="{StaticResource MenuButton}"/>
@@ -13,6 +13,10 @@
                     <Button Text="Debug" Clicked="OnDebugMenuClicked" Style="{StaticResource MenuButton}"/>
                 </HorizontalStackLayout>
             </ScrollView>
+            <Button x:Name="Live2DButton" Grid.Column="1" Text="Live2D" Clicked="OnLive2DButtonClicked" IsVisible="False"
+                    Style="{StaticResource TabButton}" Margin="2,0"
+                    AutomationProperties.Name="Start Live2D viewer"
+                    SemanticProperties.Hint="Available when matching texture, atlas and skeleton assets are selected"/>
             <Button x:Name="MenuOverflowButton" Text="▸" Clicked="OnMenuOverflowClicked"
                     IsVisible="False" HorizontalOptions="End" VerticalOptions="Center"
                     Padding="0" WidthRequest="24" HeightRequest="44" MinimumWidthRequest="24"

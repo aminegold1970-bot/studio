@@ -2107,6 +2107,9 @@ public partial class MainPage : ContentPage
     private sealed record Live2DSelection(
         AssetRow Texture, AssetRow Atlas, AssetRow Skeleton, string Identity);
 
+    private async void OnLive2DButtonClicked(object? sender, EventArgs e) =>
+        await StartLive2DFromSelectionAsync();
+
     private void OnLive2DExitClicked(object? sender, EventArgs e)
     {
         ResetPreviewSurface();
@@ -2318,20 +2321,18 @@ public partial class MainPage : ContentPage
         if (rows.Count < 3)
             return null;
 
-        var textures = rows.Where(row => row.SourceAsset is AssetStudio.Texture2D
-            && Path.GetExtension(GetLive2DAssetName(row)).Equals(".png", StringComparison.OrdinalIgnoreCase)).ToList();
+        // Unity Texture2D names commonly omit their original .png filename
+        // extension; the asset type is authoritative because preview/export
+        // converts this texture to PNG in memory.
+        var textures = rows.Where(row => row.SourceAsset is AssetStudio.Texture2D).ToList();
         var candidates = rows
             .Where(row => row.SourceAsset is AssetStudio.TextAsset || row.SourceAsset is AssetStudio.MonoBehaviour)
             .ToList();
         if (textures.Count == 0 || candidates.Count < 2)
             return null;
 
-        var atlasRows = rows.Where(row => IsAtlasRow(row)
-            && (GetLive2DAssetName(row).EndsWith(".atlas", StringComparison.OrdinalIgnoreCase)
-                || GetLive2DAssetName(row).EndsWith(".atlas.txt", StringComparison.OrdinalIgnoreCase))).ToList();
-        var skeletonRows = rows.Where(row => IsSkeletonRow(row)
-            && (GetLive2DAssetName(row).EndsWith(".skel", StringComparison.OrdinalIgnoreCase)
-                || GetLive2DAssetName(row).EndsWith(".skel.bytes", StringComparison.OrdinalIgnoreCase))).ToList();
+        var atlasRows = rows.Where(IsAtlasRow).ToList();
+        var skeletonRows = rows.Where(IsSkeletonRow).ToList();
 
         foreach (var texture in textures)
         {
@@ -2368,14 +2369,16 @@ public partial class MainPage : ContentPage
     {
         if (string.IsNullOrWhiteSpace(first) || string.IsNullOrWhiteSpace(second))
             return false;
-        return first.Equals(second, StringComparison.OrdinalIgnoreCase);
+        if (first.Equals(second, StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (first.Length < 4 || second.Length < 4)
+            return false;
+        return first.StartsWith(second, StringComparison.OrdinalIgnoreCase)
+            || second.StartsWith(first, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void UpdateLive2DAvailability()
-    {
-        if (FindSelectedLive2DSelection() != null && !Live2DFullScreenOverlay.IsVisible)
-            _ = StartLive2DFromSelectionAsync();
-    }
+    private void UpdateLive2DAvailability() =>
+        Live2DButton.IsVisible = FindSelectedLive2DSelection() != null;
 
     private bool IsCurrentLive2DSelection(Live2DSelection match)
     {
@@ -4091,6 +4094,7 @@ public partial class MainPage : ContentPage
         var row = _selectedAssets.LastOrDefault();
         if (row == null)
         {
+            Live2DButton.IsVisible = false;
             ClearSelectedAsset();
             return;
         }
@@ -4107,12 +4111,10 @@ public partial class MainPage : ContentPage
         // Serialized dumps are generated only when the Dump tab is opened.
         DumpText.Text = "Open the Dump tab to build the serialized dump…";
         _showingDump = false;
-        var hasLive2DSelection = FindSelectedLive2DSelection() != null;
         UpdateLive2DAvailability();
         RefreshPreviewSurfaceVisibility();
         StatusLabel.Text = $"{_selectedAssets.Count} selected · Preview: {row.Name}";
-        if (!hasLive2DSelection)
-            _ = PresentAssetPreviewAsync(row, previewCancellation.Token);
+        _ = PresentAssetPreviewAsync(row, previewCancellation.Token);
     }
 
     private async Task PresentAssetPreviewAsync(AssetRow row, CancellationToken cancellationToken = default)
