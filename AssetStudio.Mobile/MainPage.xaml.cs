@@ -2416,7 +2416,7 @@ public partial class MainPage : ContentPage
             if (!IsCurrentLive2DSelection(match)) return;
 
             var atlasInfo = await Task.Run(() => Live2DModel.ParseAtlas(atlasText));
-            var skeletonInfo = await Task.Run(() => Live2DModel.DescribeSkeleton(skeletonBytes));
+            var skeletonInfo = await Task.Run(() => SpineSkeletonReader.Describe(skeletonBytes, atlasText));
             if (!IsCurrentLive2DSelection(match)) return;
 
             Live2DTextureImage.Source = ImageSource.FromFile(texturePath);
