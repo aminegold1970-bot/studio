@@ -668,6 +668,19 @@ namespace AssetStudio
             return sb.ToString();
         }
 
+        private static IEnumerable<string> GetSerializedPropertyFlags(uint flags)
+        {
+            if ((flags & 1) != 0) yield return "HideInInspector";
+            if ((flags & 2) != 0) yield return "PerRendererData";
+            if ((flags & 4) != 0) yield return "NoScaleOffset";
+            if ((flags & 8) != 0) yield return "Normal";
+            if ((flags & 16) != 0) yield return "HDR";
+            if ((flags & 32) != 0) yield return "Gamma";
+            if ((flags & 64) != 0) yield return "NonModifiableTextureData";
+            if ((flags & 128) != 0) yield return "MainTexture";
+            if ((flags & 256) != 0) yield return "MainColor";
+        }
+
         private static string ConvertSerializedProperty(SerializedProperty m_Prop)
         {
             var sb = new StringBuilder();
@@ -675,7 +688,10 @@ namespace AssetStudio
             {
                 sb.Append($"[{m_Attribute}] ");
             }
-            //TODO Flag
+            foreach (var flag in GetSerializedPropertyFlags(m_Prop.m_Flags))
+            {
+                sb.Append($"[{flag}] ");
+            }
             sb.Append($"{m_Prop.m_Name} (\"{m_Prop.m_Description}\", ");
             switch (m_Prop.m_Type)
             {
@@ -778,9 +794,9 @@ namespace AssetStudio
                 case ShaderCompilerPlatform.GLES20:
                     return programType == ShaderGpuProgramType.GLES;
                 case ShaderCompilerPlatform.NaCl: //Obsolete
-                    throw new NotSupportedException();
                 case ShaderCompilerPlatform.Flash: //Obsolete
-                    throw new NotSupportedException();
+                case ShaderCompilerPlatform.PSM: //Unknown
+                    return false;
                 case ShaderCompilerPlatform.D3D11_9x:
                     return programType == ShaderGpuProgramType.DX10Level9Vertex
                         || programType == ShaderGpuProgramType.DX10Level9Pixel;
@@ -788,8 +804,6 @@ namespace AssetStudio
                     return programType == ShaderGpuProgramType.GLES31AEP
                         || programType == ShaderGpuProgramType.GLES31
                         || programType == ShaderGpuProgramType.GLES3;
-                case ShaderCompilerPlatform.PSM: //Unknown
-                    throw new NotSupportedException();
                 case ShaderCompilerPlatform.Metal:
                     return programType == ShaderGpuProgramType.MetalVS
                         || programType == ShaderGpuProgramType.MetalFS;
@@ -800,7 +814,7 @@ namespace AssetStudio
                 case ShaderCompilerPlatform.Vulkan:
                     return programType == ShaderGpuProgramType.SPIRV;
                 default:
-                    throw new NotSupportedException();
+                    return false;
             }
         }
 
