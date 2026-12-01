@@ -2013,14 +2013,19 @@ public partial class MainPage : ContentPage
             checkedOptions.Add("Display asset infromation");
         if (_nightMode)
             checkedOptions.Add("Night mode");
-        var choice = await Choose("Options", checkedOptions, OptionMenuHints,
+        var options = new List<string>
+        {
             "Display all assets",
             "Enable preview",
             "Display asset infromation",
-            "Night mode",
-            "Live2D",
-            "Specify Unity version",
-            "Export options");
+            "Night mode"
+        };
+        if (FindSelectedLive2DSelection() != null)
+            options.Add("Live2D");
+        options.Add("Specify Unity version");
+        options.Add("Export options");
+
+        var choice = await Choose("Options", checkedOptions, OptionMenuHints, options.ToArray());
         if (choice == null) return;
         switch (choice)
         {
@@ -2212,6 +2217,20 @@ public partial class MainPage : ContentPage
         return null;
     }
 
+    private static string GetLive2DAssetName(AssetRow row)
+    {
+        // Spine/Unity MonoBehaviour rows can use the script class name as their
+        // display name. Prefer the referenced atlas/skeleton TextAsset name when
+        // available so matching still uses the real asset identity.
+        if (row.SourceAsset is AssetStudio.MonoBehaviour)
+        {
+            var textAsset = ResolveSpineTextAsset(row);
+            if (textAsset != null && !string.IsNullOrWhiteSpace(textAsset.m_Name))
+                return textAsset.m_Name;
+        }
+        return row.Name ?? string.Empty;
+    }
+
     private static bool IsAtlasRow(AssetRow row)
     {
         if (row.SourceAsset is AssetStudio.MonoBehaviour behaviour)
@@ -2226,7 +2245,7 @@ public partial class MainPage : ContentPage
         if (textAsset == null)
             return false;
 
-        var name = row.Name ?? string.Empty;
+        var name = GetLive2DAssetName(row);
         if (name.EndsWith(".atlas", StringComparison.OrdinalIgnoreCase)
             || name.EndsWith(".atlas.txt", StringComparison.OrdinalIgnoreCase)
             || name.Contains(".atlas.", StringComparison.OrdinalIgnoreCase)
@@ -2256,7 +2275,7 @@ public partial class MainPage : ContentPage
         if (textAsset == null)
             return false;
 
-        var name = row.Name ?? string.Empty;
+        var name = GetLive2DAssetName(row);
         if (name.EndsWith(".skel", StringComparison.OrdinalIgnoreCase)
             || name.EndsWith(".skel.bytes", StringComparison.OrdinalIgnoreCase)
             || name.Contains(".skel.", StringComparison.OrdinalIgnoreCase)
@@ -2275,81 +2294,21 @@ public partial class MainPage : ContentPage
             || sample.Contains("\"skeleton\"", StringComparison.OrdinalIgnoreCase);
     }
 
-    // Prefer the current selection, but fall back to loaded assets: iOS
-    // CollectionView multi-selection is easy to miss and the desktop action
-    // should keep working when the three matching rows are merely loaded.
-    private Live2DSelection? FindLive2DSelection() =>
-        FindLive2DSelection(_selectedAssets) ?? FindLive2DSelection(_allAssets);
-
-    private static Live2DSelection? FindLive2DSelection(IEnumerable<AssetRow> source)
-    {
-        var rows = source?.Where(row => row != null).ToList() ?? new List<AssetRow>();
-        if (rows.Count < 3)
-            return null;
-
-        var textures = rows.Where(row => row.SourceAsset is AssetStudio.Texture2D).ToList();
-        var candidates = rows.Where(row => row.SourceAsset is AssetStudio.TextAsset || row.SourceAsset is AssetStudio.MonoBehaviour).ToList();
-        if (textures.Count == 0 || candidates.Count < 2)
-            return null;
-
-        Live2DSelection? best = null;
-        var bestScore = -1;
-
-        foreach (var texture in textures)
-        {
-            var identity = Live2DModel.IdentityKey(texture.Name);
-            if (string.IsNullOrWhiteSpace(identity))
-                continue;
-
-            var matching = candidates
-                .Where(row => IdentitiesMatch(identity, Live2DModel.IdentityKey(row.Name)))
-                .Distinct()
-                .ToList();
-            if (matching.Count < 2)
-                continue;
-
-            var atlasRows = matching.Where(IsAtlasRow).ToList();
-            var skeletonRows = matching.Where(IsSkeletonRow).Where(row => !atlasRows.Contains(row)).ToList();
-            if (atlasRows.Count == 0 || skeletonRows.Count == 0)
-            {
-                // Unity sometimes strips both extensions. Keep the viewer usable
-                // by pairing the first two distinct matching text assets.
-                atlasRows = new List<AssetRow> { matching[0] };
-                skeletonRows = matching.Skip(1).Where(row => !ReferenceEquals(row, matching[0])).ToList();
-            }
-
-            foreach (var atlas in atlasRows)
-            foreach (var skeleton in skeletonRows)
-            {
-                if (ReferenceEquals(atlas, skeleton))
-                    continue;
-
-                var score = (IsAtlasRow(atlas) ? 2 : 0) + (IsSkeletonRow(skeleton) ? 2 : 0);
-                if (score <= bestScore)
-                    continue;
-
-                bestScore = score;
-                best = new Live2DSelection(texture, atlas, skeleton, identity);
-            }
-        }
-
-        return best;
-    }
-
     private Live2DSelection? FindSelectedLive2DSelection()
     {
         var rows = _selectedAssets?.Where(row => row != null).ToList() ?? new List<AssetRow>();
         if (rows.Count < 3)
             return null;
 
-        var textures = rows
-            .Where(row => row.SourceAsset is AssetStudio.Texture2D)
-            .Where(row => (row.Name ?? string.Empty).EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+        var textures = rows.Where(row => row.SourceAsset is AssetStudio.Texture2D).ToList();
+        var candidates = rows
+            .Where(row => row.SourceAsset is AssetStudio.TextAsset || row.SourceAsset is AssetStudio.MonoBehaviour)
             .ToList();
+        if (textures.Count == 0 || candidates.Count < 2)
+            return null;
+
         var atlasRows = rows.Where(IsAtlasRow).ToList();
         var skeletonRows = rows.Where(IsSkeletonRow).ToList();
-        if (textures.Count == 0 || atlasRows.Count == 0 || skeletonRows.Count == 0)
-            return null;
 
         foreach (var texture in textures)
         {
@@ -2357,13 +2316,23 @@ public partial class MainPage : ContentPage
             if (string.IsNullOrWhiteSpace(identity))
                 continue;
 
-            var atlas = atlasRows.FirstOrDefault(row => SameLive2DIdentity(identity, row.Name));
-            var skeleton = skeletonRows.FirstOrDefault(row => SameLive2DIdentity(identity, row.Name)
+            var atlas = atlasRows.FirstOrDefault(row => SameLive2DIdentity(identity, GetLive2DAssetName(row)));
+            var skeleton = skeletonRows.FirstOrDefault(row => SameLive2DIdentity(identity, GetLive2DAssetName(row))
                 && !ReferenceEquals(row, atlas));
-            if (atlas == null || skeleton == null)
-                continue;
 
-            return new Live2DSelection(texture, atlas, skeleton, identity);
+            // If the role names were stripped by the importer, pair the two
+            // other selected assets that share the texture's identity.
+            if (atlas == null || skeleton == null)
+            {
+                var matching = candidates
+                    .Where(row => SameLive2DIdentity(identity, GetLive2DAssetName(row)))
+                    .ToList();
+                atlas ??= matching.FirstOrDefault(row => !ReferenceEquals(row, skeleton));
+                skeleton ??= matching.FirstOrDefault(row => !ReferenceEquals(row, atlas));
+            }
+
+            if (atlas != null && skeleton != null && !ReferenceEquals(atlas, skeleton))
+                return new Live2DSelection(texture, atlas, skeleton, identity);
         }
 
         return null;
@@ -2388,7 +2357,7 @@ public partial class MainPage : ContentPage
 
     private bool IsCurrentLive2DSelection(Live2DSelection match)
     {
-        var current = FindLive2DSelection();
+        var current = FindSelectedLive2DSelection();
         return current != null
             && ReferenceEquals(current.Texture, match.Texture)
             && ReferenceEquals(current.Atlas, match.Atlas)
@@ -2400,7 +2369,7 @@ public partial class MainPage : ContentPage
         var match = FindSelectedLive2DSelection();
         if (match == null)
         {
-            StatusLabel.Text = "Select a .png texture, atlas, and skeleton with the same name to use Live2D.";
+            StatusLabel.Text = "Select a texture, atlas, and skeleton with the same name to use Live2D.";
             Live2DButton.IsVisible = false;
             return;
         }
