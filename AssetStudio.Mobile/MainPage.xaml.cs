@@ -2163,12 +2163,8 @@ public partial class MainPage : ContentPage
             var assetsManager = sourceFile.assetsManager;
             if (assetsManager != null)
             {
-                if (!assetsManager.assetsFileIndexCache.TryGetValue(external.fileName, out var index))
-                {
-                    index = assetsManager.assetsFileList.FindIndex(x =>
-                        x.fileName.Equals(external.fileName, StringComparison.OrdinalIgnoreCase));
-                    assetsManager.assetsFileIndexCache[external.fileName] = index;
-                }
+                var index = assetsManager.assetsFileList.FindIndex(x =>
+                    x.fileName.Equals(external.fileName, StringComparison.OrdinalIgnoreCase));
                 if (index >= 0 && index < assetsManager.assetsFileList.Count)
                     targetFile = assetsManager.assetsFileList[index];
             }
@@ -2237,7 +2233,7 @@ public partial class MainPage : ContentPage
             || name.Contains("atlas", StringComparison.OrdinalIgnoreCase))
             return true;
 
-        var sample = GetTextAssetSample(row) ;
+        var sample = GetTextAssetSample(row);
         if (string.IsNullOrWhiteSpace(sample) && row.SourceAsset is AssetStudio.MonoBehaviour)
         {
             var script = textAsset.m_Script ?? Array.Empty<byte>();
