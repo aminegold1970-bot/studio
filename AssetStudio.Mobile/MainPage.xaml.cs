@@ -2167,7 +2167,7 @@ public partial class MainPage : ContentPage
                 continue;
 
             var atlasRows = matching.Where(IsAtlasRow).ToList();
-            var skeletonRows = matching.Where(row => !atlasRows.Contains(row)).ToList();
+            var skeletonRows = matching.Where(IsSkeletonRow).Where(row => !atlasRows.Contains(row)).ToList();
             if (atlasRows.Count == 0 || skeletonRows.Count == 0)
             {
                 // Unity sometimes strips both extensions. Keep the viewer usable
@@ -2194,6 +2194,43 @@ public partial class MainPage : ContentPage
         return best;
     }
 
+    private Live2DSelection? FindSelectedLive2DSelection()
+    {
+        var rows = _selectedAssets?.Where(row => row != null).ToList() ?? new List<AssetRow>();
+        if (rows.Count < 3)
+            return null;
+
+        var textures = rows
+            .Where(row => row.SourceAsset is AssetStudio.Texture2D)
+            .Where(row => (row.Name ?? string.Empty).EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var atlasRows = rows.Where(IsAtlasRow).ToList();
+        var skeletonRows = rows.Where(IsSkeletonRow).ToList();
+        if (textures.Count == 0 || atlasRows.Count == 0 || skeletonRows.Count == 0)
+            return null;
+
+        foreach (var texture in textures)
+        {
+            var identity = Live2DModel.IdentityKey(texture.Name);
+            if (string.IsNullOrWhiteSpace(identity))
+                continue;
+
+            var atlas = atlasRows.FirstOrDefault(row => SameLive2DIdentity(identity, row.Name));
+            var skeleton = skeletonRows.FirstOrDefault(row => SameLive2DIdentity(identity, row.Name)
+                && !ReferenceEquals(row, atlas));
+            if (atlas == null || skeleton == null)
+                continue;
+
+            return new Live2DSelection(texture, atlas, skeleton, identity);
+        }
+
+        return null;
+    }
+
+    private static bool SameLive2DIdentity(string identity, string name) =>
+        !string.IsNullOrWhiteSpace(identity)
+        && Live2DModel.IdentityKey(name).Equals(identity, StringComparison.OrdinalIgnoreCase);
+
     private static bool IdentitiesMatch(string first, string second)
     {
         if (string.IsNullOrWhiteSpace(first) || string.IsNullOrWhiteSpace(second))
@@ -2206,7 +2243,7 @@ public partial class MainPage : ContentPage
             || second.StartsWith(first, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void UpdateLive2DAvailability() => Live2DButton.IsVisible = FindLive2DSelection() != null;
+    private void UpdateLive2DAvailability() => Live2DButton.IsVisible = FindSelectedLive2DSelection() != null;
 
     private bool IsCurrentLive2DSelection(Live2DSelection match)
     {
@@ -2219,11 +2256,10 @@ public partial class MainPage : ContentPage
 
     private async Task StartLive2DFromSelectionAsync()
     {
-        var fromSelection = FindLive2DSelection(_selectedAssets) != null;
-        var match = FindLive2DSelection();
+        var match = FindSelectedLive2DSelection();
         if (match == null)
         {
-            StatusLabel.Text = "No matching Live2D assets found. Select or load a texture, atlas and skeleton with the same base name.";
+            StatusLabel.Text = "Select a .png texture, atlas, and skeleton with the same name to use Live2D.";
             Live2DButton.IsVisible = false;
             return;
         }
@@ -2243,9 +2279,7 @@ public partial class MainPage : ContentPage
         RefreshPreviewSurfaceVisibility();
         PreviewTitle.Text = $"Live2D · {match.Identity}";
         PreviewKind.Text = "Live2D / Spine model";
-        PreviewDetails.Text = fromSelection
-            ? "Loading the selected texture, atlas and skeleton…"
-            : "Loading the matching texture, atlas and skeleton from the loaded assets…";
+        PreviewDetails.Text = "Loading the selected texture, atlas and skeleton…";
         StatusLabel.Text = "Starting Live2D viewer…";
 
         try
