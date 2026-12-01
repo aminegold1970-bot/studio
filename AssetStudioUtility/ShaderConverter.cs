@@ -262,62 +262,243 @@ namespace AssetStudio
 
             if (m_State.zClip?.val != 1f) //ZClip On
             {
-                sb.Append("  ZClip Off\n");
+                sb.Append($"  ZClip {(m_State.zClip?.val == 0f ? "Off" : "On")}\n");
             }
 
             if (m_State.zTest.val != 4f) //ZTest LEqual
             {
-                sb.Append("  ZTest ");
-                switch (m_State.zTest.val) //enum CompareFunction
-                {
-                    case 0f: //kFuncDisabled
-                        sb.Append("Off");
-                        break;
-                    case 1f: //kFuncNever
-                        sb.Append("Never");
-                        break;
-                    case 2f: //kFuncLess
-                        sb.Append("Less");
-                        break;
-                    case 3f: //kFuncEqual
-                        sb.Append("Equal");
-                        break;
-                    case 5f: //kFuncGreater
-                        sb.Append("Greater");
-                        break;
-                    case 6f: //kFuncNotEqual
-                        sb.Append("NotEqual");
-                        break;
-                    case 7f: //kFuncGEqual
-                        sb.Append("GEqual");
-                        break;
-                    case 8f: //kFuncAlways
-                        sb.Append("Always");
-                        break;
-                }
-
-                sb.Append("\n");
+                sb.Append($"  ZTest {ConvertZTest(m_State.zTest.val)}\n");
             }
 
             if (m_State.zWrite.val != 1f) //ZWrite On
             {
-                sb.Append("  ZWrite Off\n");
+                sb.Append($"  ZWrite {(m_State.zWrite.val == 0f ? "Off" : "On")}\n");
             }
 
             if (m_State.culling.val != 2f) //Cull Back
             {
-                sb.Append("  Cull ");
-                switch (m_State.culling.val) //enum CullMode
-                {
-                    case 0f: //kCullOff
-                        sb.Append("Off");
-                        break;
-                    case 1f: //kCullFront
-                        sb.Append("Front");
-                        break;
-                }
-                sb.Append("\n");
+                sb.Append($"  Cull {ConvertCull(m_State.culling.val)}\n");
             }
+
+            if (m_State.offsetFactor.val != 0f || m_State.offsetUnits.val != 0f)
+            {
+                sb.Append($"  Offset {m_State.offsetFactor.val}, {m_State.offsetUnits.val}\n");
+            }
+
+            sb.Append(ConvertSerializedStencilOp(m_State));
+            sb.Append(ConvertSerializedFog(m_State));
+            if (m_State.lighting)
+                sb.Append("  Lighting On\n");
+            sb.Append($"  GpuProgramID {m_State.gpuProgramID}\n");
+            return sb.ToString();
+        }
+
+        private static string ConvertZTest(float val)
+        {
+            switch ((int)val)
+            {
+                case 0: return "Disabled";
+                case 1: return "Never";
+                case 2: return "Less";
+                case 3: return "Equal";
+                case 4: return "LEqual";
+                case 5: return "Greater";
+                case 6: return "NotEqual";
+                case 7: return "GEqual";
+                case 8: return "Always";
+                default: return ((int)val).ToString();
+            }
+        }
+
+        private static string ConvertCull(float val)
+        {
+            switch ((int)val)
+            {
+                case 0: return "Off";
+                case 1: return "Front";
+                case 2: return "Back";
+                default: return ((int)val).ToString();
+            }
+        }
+
+        private static string ConvertSerializedStencilOp(SerializedShaderState m_State)
+        {
+            if (m_State.stencilRef.val == 0f &&
+                m_State.stencilReadMask.val == 255f &&
+                m_State.stencilWriteMask.val == 255f &&
+                m_State.stencilOp.pass.val == 0f &&
+                m_State.stencilOp.fail.val == 0f &&
+                m_State.stencilOp.zFail.val == 0f &&
+                m_State.stencilOp.comp.val == 8f &&
+                m_State.stencilOpFront.pass.val == 0f &&
+                m_State.stencilOpFront.fail.val == 0f &&
+                m_State.stencilOpFront.zFail.val == 0f &&
+                m_State.stencilOpFront.comp.val == 8f &&
+                m_State.stencilOpBack.pass.val == 0f &&
+                m_State.stencilOpBack.fail.val == 0f &&
+                m_State.stencilOpBack.zFail.val == 0f &&
+                m_State.stencilOpBack.comp.val == 8f)
+            {
+                return string.Empty;
+            }
+
+            var sb = new StringBuilder();
+            sb.Append("  Stencil {\n");
+            if (m_State.stencilRef.val != 0f) sb.Append($"   Ref {m_State.stencilRef.val}\n");
+            if (m_State.stencilReadMask.val != 255f) sb.Append($"   ReadMask {m_State.stencilReadMask.val}\n");
+            if (m_State.stencilWriteMask.val != 255f) sb.Append($"   WriteMask {m_State.stencilWriteMask.val}\n");
+            AppendStencilOp(sb, m_State.stencilOp, "Comp", "Pass", "Fail", "ZFail");
+            AppendStencilOp(sb, m_State.stencilOpFront, "CompFront", "PassFront", "FailFront", "ZFailFront");
+            AppendStencilOp(sb, m_State.stencilOpBack, "CompBack", "PassBack", "FailBack", "ZFailBack");
+            sb.Append("  }\n");
+            return sb.ToString();
+        }
+
+        private static void AppendStencilOp(StringBuilder sb, SerializedStencilOp op, string compName, string passName, string failName, string zFailName)
+        {
+            if (op.pass.val == 0f && op.fail.val == 0f && op.zFail.val == 0f && op.comp.val == 8f)
+                return;
+            sb.Append($"   {compName} {ConvertStencilComp(op.comp.val)}\n");
+            sb.Append($"   {passName} {ConvertStencilOp(op.pass.val)}\n");
+            sb.Append($"   {failName} {ConvertStencilOp(op.fail.val)}\n");
+            sb.Append($"   {zFailName} {ConvertStencilOp(op.zFail.val)}\n");
+        }
+
+        private static string ConvertStencilComp(float val) => ConvertZTest(val);
+
+        private static string ConvertStencilOp(float val)
+        {
+            switch ((int)val)
+            {
+                case 0: return "Keep";
+                case 1: return "Zero";
+                case 2: return "Replace";
+                case 3: return "IncrSat";
+                case 4: return "DecrSat";
+                case 5: return "Invert";
+                case 6: return "IncrWrap";
+                case 7: return "DecrWrap";
+                default: return ((int)val).ToString();
+            }
+        }
+
+        private static string ConvertSerializedFog(SerializedShaderState m_State)
+        {
+            if (m_State.fogMode == FogMode.Unknown && m_State.fogColor.x.val == 0f && m_State.fogColor.y.val == 0f && m_State.fogColor.z.val == 0f && m_State.fogColor.w.val == 0f
+                && m_State.fogDensity.val == 0f && m_State.fogStart.val == 0f && m_State.fogEnd.val == 0f)
+            {
+                return string.Empty;
+            }
+
+            var sb = new StringBuilder();
+            sb.Append("  Fog {\n");
+            if (m_State.fogMode != FogMode.Unknown)
+                sb.Append($"   Mode {m_State.fogMode}\n");
+            sb.Append($"   Color ({m_State.fogColor.x.val},{m_State.fogColor.y.val},{m_State.fogColor.z.val},{m_State.fogColor.w.val})\n");
+            if (m_State.fogDensity.val != 0f)
+                sb.Append($"   Density {m_State.fogDensity.val}\n");
+            if (m_State.fogStart.val != 0f || m_State.fogEnd.val != 0f)
+                sb.Append($"   Range {m_State.fogStart.val}, {m_State.fogEnd.val}\n");
+            sb.Append("  }\n");
+            return sb.ToString();
+        }
+
+        private static string ConvertSerializedShaderRTBlendState(SerializedShaderRTBlendState[] rtBlend, bool rtSeparateBlend)
+        {
+            var sb = new StringBuilder();
+            for (var i = 0; i < rtBlend.Length; i++)
+            {
+                var blend = rtBlend[i];
+                if (blend.srcBlend.val != 1f || blend.destBlend.val != 0f || blend.srcBlendAlpha.val != 1f || blend.destBlendAlpha.val != 0f
+                    || blend.blendOp.val != 0f || blend.blendOpAlpha.val != 0f || blend.colMask.val != 15f)
+                {
+                    var rt = i == 0 ? "" : i.ToString();
+                    if (blend.srcBlend.val != 1f || blend.destBlend.val != 0f || blend.srcBlendAlpha.val != 1f || blend.destBlendAlpha.val != 0f)
+                    {
+                        sb.Append($"  Blend{rt} {ConvertBlendFactor(blend.srcBlend.val)} {ConvertBlendFactor(blend.destBlend.val)}");
+                        if (rtSeparateBlend)
+                        {
+                            sb.Append($", {ConvertBlendFactor(blend.srcBlendAlpha.val)} {ConvertBlendFactor(blend.destBlendAlpha.val)}");
+                        }
+                        sb.Append("\n");
+                    }
+                    if (blend.blendOp.val != 0f || blend.blendOpAlpha.val != 0f)
+                    {
+                        sb.Append($"  BlendOp{rt} {ConvertBlendOp(blend.blendOp.val)}");
+                        if (rtSeparateBlend)
+                        {
+                            sb.Append($", {ConvertBlendOp(blend.blendOpAlpha.val)}");
+                        }
+                        sb.Append("\n");
+                    }
+                    if (blend.colMask.val != 15f)
+                    {
+                        sb.Append($"  ColorMask{rt} {ConvertColorMask(blend.colMask.val)}\n");
+                    }
+                }
+            }
+            return sb.ToString();
+        }
+
+        private static string ConvertBlendFactor(float val)
+        {
+            switch ((int)val)
+            {
+                case 0: return "Zero";
+                case 1: return "One";
+                case 2: return "DstColor";
+                case 3: return "SrcColor";
+                case 4: return "OneMinusDstColor";
+                case 5: return "SrcAlpha";
+                case 6: return "OneMinusSrcColor";
+                case 7: return "DstAlpha";
+                case 8: return "OneMinusDstAlpha";
+                case 9: return "SrcAlphaSaturate";
+                case 10: return "OneMinusSrcAlpha";
+                default: return ((int)val).ToString();
+            }
+        }
+
+        private static string ConvertBlendOp(float val)
+        {
+            switch ((int)val)
+            {
+                case 0: return "Add";
+                case 1: return "Sub";
+                case 2: return "RevSub";
+                case 3: return "Min";
+                case 4: return "Max";
+                case 5: return "LogicalClear";
+                case 6: return "LogicalSet";
+                case 7: return "LogicalCopy";
+                case 8: return "LogicalCopyInverted";
+                case 9: return "LogicalNoop";
+                case 10: return "LogicalInvert";
+                case 11: return "LogicalAnd";
+                case 12: return "LogicalNand";
+                case 13: return "LogicalOr";
+                case 14: return "LogicalNor";
+                case 15: return "LogicalXor";
+                case 16: return "LogicalEquiv";
+                case 17: return "LogicalAndReverse";
+                case 18: return "LogicalAndInverted";
+                case 19: return "LogicalOrReverse";
+                case 20: return "LogicalOrInverted";
+                default: return ((int)val).ToString();
+            }
+        }
+
+        private static string ConvertColorMask(float val)
+        {
+            var mask = (int)val;
+            if (mask == 0) return "0";
+            var sb = new StringBuilder();
+            if ((mask & 2) != 0) sb.Append("R");
+            if ((mask & 4) != 0) sb.Append("G");
+            if ((mask & 8) != 0) sb.Append("B");
+            if ((mask & 1) != 0) sb.Append("A");
+            return sb.Length == 0 ? "0" : sb.ToString();
+        }
 
             if (m_State.offsetFactor.val != 0f || m_State.offsetUnits.val != 0f)
             {
@@ -766,7 +947,8 @@ namespace AssetStudio
                     sb.Append($"\"{m_Prop.m_DefTexture.m_DefaultName}\" {{ }}");
                     break;
                 default:
-                    throw new ArgumentOutOfRangeException();
+                    sb.Append("0");
+                    break;
             }
             sb.Append("\n");
             return sb.ToString();

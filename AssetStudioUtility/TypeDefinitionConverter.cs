@@ -214,7 +214,7 @@ namespace AssetStudio
                         primitiveName = "float";
                         break;
                     default:
-                        throw new NotSupportedException();
+                        throw new NotSupportedException($"Unsupported primitive type '{typeRef.Name}'.");
                 }
                 if (isElement)
                 {
