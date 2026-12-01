@@ -289,7 +289,7 @@ namespace AssetStudio
                             }
                             else
                             {
-                                Helper.AddPPtr(nodes, name, indent);
+                                Helper.AddPPtr(nodes, "Object", name, indent);
                             }
                             break;
                         }
@@ -304,7 +304,7 @@ namespace AssetStudio
                             }
                             else
                             {
-                                Helper.AddPPtr(nodes, name, indent);
+                                Helper.AddPPtr(nodes, "Object", name, indent);
                             }
                             break;
                         }

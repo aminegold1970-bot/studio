@@ -2309,8 +2309,7 @@ public partial class MainPage : ContentPage
             Live2DStatusLabel.Text =
                 $"Showing {match.Identity} · {atlasInfo.Regions.Count} region(s) · {skeletonInfo.BoneCount} bone(s)";
             PreviewDetails.Text = string.Empty;
-            StatusLabel.Text = $"Live2D viewer started: {match.Identity}"
-                + (fromSelection ? string.Empty : " (from loaded assets)");
+            StatusLabel.Text = $"Live2D viewer started: {match.Identity}";
         }
         catch (Exception exception)
         {
