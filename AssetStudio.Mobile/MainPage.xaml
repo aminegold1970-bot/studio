@@ -172,16 +172,6 @@
                                 </HorizontalStackLayout>
                             </Grid>
                         </Border>
-                        <Border x:Name="Live2DPreviewFrame" IsVisible="False" BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E1E1E}" Stroke="{AppThemeBinding Light=#C8C8C8, Dark=#3F3F3F}" StrokeThickness="1" Padding="8">
-                            <Grid RowDefinitions="Auto,220,Auto,Auto,Auto" RowSpacing="6">
-                                <Label Text="Live2D / Spine model" TextColor="{AppThemeBinding Light=#202020, Dark=#F2F2F2}" FontAttributes="Bold"/>
-                                <GraphicsView x:Name="Live2DSpineView" Grid.Row="1"
-                                              BackgroundColor="{AppThemeBinding Light=#F4F4F4, Dark=#292929}"/>
-                                <Label x:Name="Live2DStatusLabel" Grid.Row="2" Text="Preparing model…" TextColor="{AppThemeBinding Light=#2878C8, Dark=#4FA3F7}" FontSize="11"/>
-                                <Label x:Name="Live2DDetailsLabel" Grid.Row="3" Text="" TextColor="{AppThemeBinding Light=#555555, Dark=#BBBBBB}" FontSize="10" LineBreakMode="WordWrap"/>
-                                <Label Grid.Row="4" Text="Spine playback is supported for 4.0/4.1. Mesh deformation and clipping are approximated." TextColor="{AppThemeBinding Light=#888888, Dark=#888888}" FontSize="9"/>
-                            </Grid>
-                        </Border>
                         <Border x:Name="TextPreviewFrame" IsVisible="False" BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E1E1E}" Stroke="{AppThemeBinding Light=#C8C8C8, Dark=#3F3F3F}" StrokeThickness="1" Padding="8">
                             <VerticalStackLayout Spacing="6">
                                 <ScrollView Orientation="Both" HeightRequest="210">
@@ -310,6 +300,30 @@
                            FontAttributes="Bold" HorizontalTextAlignment="Center"/>
                 </VerticalStackLayout>
             </Border>
+        </Grid>
+        <Grid x:Name="Live2DFullScreenOverlay" Grid.RowSpan="4" IsVisible="False" ZIndex="250"
+              RowDefinitions="Auto,*,Auto" BackgroundColor="#101014" Padding="10,8">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12" Padding="4,2,0,8">
+                <Label x:Name="Live2DFullScreenTitle" Text="Live2D / Spine model"
+                       TextColor="White" FontSize="17" FontAttributes="Bold"
+                       VerticalTextAlignment="Center" LineBreakMode="TailTruncation"/>
+                <Button Grid.Column="1" Text="Exit Live2D" Clicked="OnLive2DExitClicked"
+                        AutomationProperties.Name="Exit Live2D full-screen viewer"
+                        Padding="12,6" MinimumHeightRequest="38" MinimumWidthRequest="92"
+                        BackgroundColor="#303039" TextColor="White" BorderColor="#777783"
+                        BorderWidth="1" CornerRadius="8"/>
+            </Grid>
+            <GraphicsView x:Name="Live2DSpineView" Grid.Row="1"
+                          BackgroundColor="#101014"
+                          AutomationProperties.Name="Full-screen animated Spine model"/>
+            <VerticalStackLayout Grid.Row="2" Spacing="3" Padding="4,8,4,2">
+                <Label x:Name="Live2DStatusLabel" Text="Preparing model…"
+                       TextColor="#79B8FF" FontSize="12"/>
+                <Label x:Name="Live2DDetailsLabel" Text=""
+                       TextColor="#D0D0D8" FontSize="11" LineBreakMode="WordWrap"/>
+                <Label Text="Spine 4.0/4.1 · Mesh deformation and clipping are approximated."
+                       TextColor="#8D8D98" FontSize="10"/>
+            </VerticalStackLayout>
         </Grid>
     </Grid>
     <ContentPage.Resources>

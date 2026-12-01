@@ -1350,7 +1350,7 @@ public partial class MainPage : ContentPage
         TextureActionsRow.IsVisible = false;
         TextureChannelsButton.IsVisible = false;
         OpenFullTexturePreviewButton.IsVisible = false;
-        Live2DPreviewFrame.IsVisible = false;
+        Live2DFullScreenOverlay.IsVisible = false;
         _live2DAnimationTimer?.Stop();
         _live2DAnimationTimer = null;
         Live2DSpineView.Drawable = null;
@@ -2101,6 +2101,12 @@ public partial class MainPage : ContentPage
     private async void OnLive2DButtonClicked(object? sender, EventArgs e) =>
         await StartLive2DFromSelectionAsync();
 
+    private void OnLive2DExitClicked(object? sender, EventArgs e)
+    {
+        ResetPreviewSurface();
+        StatusLabel.Text = "Live2D viewer closed.";
+    }
+
     private static string GetTextAssetSample(AssetRow row)
     {
         if (row.SourceAsset is not AssetStudio.TextAsset text)
@@ -2389,7 +2395,8 @@ public partial class MainPage : ContentPage
         _showingDump = false;
         _showingEmptyPreview = false;
         ResetPreviewSurface();
-        Live2DPreviewFrame.IsVisible = true;
+        Live2DFullScreenTitle.Text = $"Live2D · {match.Identity}";
+        Live2DFullScreenOverlay.IsVisible = true;
         Live2DStatusLabel.Text = "Preparing model…";
         Live2DDetailsLabel.Text = string.Empty;
         RefreshPreviewSurfaceVisibility();
