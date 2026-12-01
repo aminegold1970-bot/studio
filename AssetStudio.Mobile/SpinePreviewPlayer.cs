@@ -161,7 +161,7 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
         if (atlas.PageWidth <= 0 || atlas.PageHeight <= 0)
             throw new InvalidDataException("The atlas page is missing valid size metadata.");
 
-        using var texture = Image.Load<Rgba32>(texturePath);
+        using var texture = SixLabors.ImageSharp.Image.Load<Rgba32>(texturePath);
         var scaleX = texture.Width / (float)atlas.PageWidth;
         var scaleY = texture.Height / (float)atlas.PageHeight;
 
@@ -180,7 +180,8 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
             if (width <= 0 || height <= 0)
                 continue;
 
-            using var crop = texture.Clone(context => context.Crop(new Rectangle(x, y, width, height)));
+            using var crop = texture.Clone(context =>
+                context.Crop(new SixLabors.ImageSharp.Rectangle(x, y, width, height)));
             if (region.Rotated)
                 crop.Mutate(context => context.Rotate(270));
             using var encoded = new MemoryStream();
