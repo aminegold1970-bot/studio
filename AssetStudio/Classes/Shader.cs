@@ -1066,27 +1066,6 @@ namespace AssetStudio
                     var m_ShaderIsBaked = reader.ReadBoolean();
                     reader.AlignStream();
 
-                    if (version[0] > 2019 || (version[0] == 2019 && version[1] >= 2)) //2019.2 and up
-                    {
-                        var m_ErrorsCount = reader.ReadInt32();
-                        for (int i = 0; i < m_ErrorsCount; i++)
-                        {
-                            new SerializedShaderError(reader);
-                        }
-                        reader.AlignStream();
-                    }
-
-                    if (version[0] >= 2021) //2021.1 and up
-                    {
-                        var m_LodParametersCount = reader.ReadInt32();
-                        for (int i = 0; i < m_LodParametersCount; i++)
-                        {
-                            reader.ReadAlignedString();
-                            reader.ReadInt32();
-                        }
-                        reader.AlignStream();
-                    }
-
                     m_Script = reader.ReadUInt8Array();
                     reader.AlignStream();
                 }
