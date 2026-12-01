@@ -2228,8 +2228,7 @@ public partial class MainPage : ContentPage
     }
 
     private static bool SameLive2DIdentity(string identity, string name) =>
-        !string.IsNullOrWhiteSpace(identity)
-        && Live2DModel.IdentityKey(name).Equals(identity, StringComparison.OrdinalIgnoreCase);
+        IdentitiesMatch(identity, Live2DModel.IdentityKey(name));
 
     private static bool IdentitiesMatch(string first, string second)
     {

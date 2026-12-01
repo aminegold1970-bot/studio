@@ -38,7 +38,11 @@ internal static class Live2DModel
                 name = Path.GetFileNameWithoutExtension(name);
         } while (!string.Equals(previous, name, StringComparison.Ordinal));
 
-        foreach (var suffix in new[] { "_atlas", "_skel", "_skeleton", "_texture", "_tex", "_png" })
+        foreach (var suffix in new[]
+                 {
+                     "_skeletondata", "_skeleton", "_skel", "_atlas", "_texture", "_tex", "_png",
+                     "_material", "_controller"
+                 })
         {
             if (name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
             {
