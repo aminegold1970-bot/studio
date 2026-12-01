@@ -19,7 +19,7 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
 {
     private readonly ISpinePose _pose;
     private readonly Dictionary<string, byte[]> _regionPngs;
-    private readonly Dictionary<string, IImage> _regions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Microsoft.Maui.Graphics.IImage> _regions = new(StringComparer.Ordinal);
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private bool _disposed;
 
