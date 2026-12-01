@@ -4,7 +4,9 @@ using Microsoft.Maui.Storage;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using Color = Microsoft.Maui.Graphics.Color;
+using System.Collections;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -2098,9 +2100,134 @@ public partial class MainPage : ContentPage
         return Encoding.UTF8.GetString(script, 0, sampleLength).Replace("\0", string.Empty);
     }
 
+    private static string? GetMonoScriptClassName(AssetStudio.MonoBehaviour behaviour)
+    {
+        try
+        {
+            if (behaviour.m_Script.TryGet(out var script))
+                return script.m_ClassName;
+        }
+        catch
+        {
+            // ignored
+        }
+        return null;
+    }
+
+    private static OrderedDictionary? GetMonoBehaviourDict(AssetStudio.MonoBehaviour behaviour)
+    {
+        try
+        {
+            return behaviour.ToType();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool TryGetPPtr(OrderedDictionary dict, string key, out int fileId, out long pathId)
+    {
+        fileId = 0;
+        pathId = 0;
+        if (!dict.Contains(key) || dict[key] is not OrderedDictionary pptr)
+            return false;
+        if (!pptr.Contains("m_FileID") || !pptr.Contains("m_PathID"))
+            return false;
+        try
+        {
+            fileId = Convert.ToInt32(pptr["m_FileID"]);
+            pathId = Convert.ToInt64(pptr["m_PathID"]);
+            return pathId != 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool TryResolvePPtr(AssetStudio.SerializedFile sourceFile, int fileId, long pathId, out AssetStudio.Object? obj)
+    {
+        obj = null;
+        if (sourceFile == null || pathId == 0)
+            return false;
+
+        AssetStudio.SerializedFile? targetFile = null;
+        if (fileId == 0)
+        {
+            targetFile = sourceFile;
+        }
+        else if (fileId > 0 && fileId - 1 < sourceFile.m_Externals.Count)
+        {
+            var external = sourceFile.m_Externals[fileId - 1];
+            var assetsManager = sourceFile.assetsManager;
+            if (assetsManager != null)
+            {
+                if (!assetsManager.assetsFileIndexCache.TryGetValue(external.fileName, out var index))
+                {
+                    index = assetsManager.assetsFileList.FindIndex(x =>
+                        x.fileName.Equals(external.fileName, StringComparison.OrdinalIgnoreCase));
+                    assetsManager.assetsFileIndexCache[external.fileName] = index;
+                }
+                if (index >= 0 && index < assetsManager.assetsFileList.Count)
+                    targetFile = assetsManager.assetsFileList[index];
+            }
+        }
+
+        if (targetFile == null)
+            return false;
+        return targetFile.ObjectsDic.TryGetValue(pathId, out obj);
+    }
+
+    private static AssetStudio.TextAsset? ResolveSpineTextAsset(AssetRow row)
+    {
+        if (row.SourceAsset is AssetStudio.TextAsset textAsset)
+            return textAsset;
+        if (row.SourceAsset is not AssetStudio.MonoBehaviour behaviour)
+            return null;
+
+        var dict = GetMonoBehaviourDict(behaviour);
+        if (dict == null)
+            return null;
+
+        var className = GetMonoScriptClassName(behaviour) ?? string.Empty;
+        string[] keys = className.Contains("Atlas", StringComparison.OrdinalIgnoreCase)
+            ? new[] { "atlasFile", "m_AtlasFile", "atlas" }
+            : new[] { "skeletonJSON", "skeletonJson", "skeletonDataFile", "m_SkeletonJSON", "m_SkeletonDataFile" };
+
+        foreach (var key in keys)
+        {
+            if (!TryGetPPtr(dict, key, out var fileId, out var pathId))
+                continue;
+            if (TryResolvePPtr(behaviour.assetsFile, fileId, pathId, out var obj) && obj is AssetStudio.TextAsset ta)
+                return ta;
+        }
+
+        // Fallback: any TextAsset PPtr in the MonoBehaviour.
+        foreach (DictionaryEntry entry in dict)
+        {
+            if (entry.Value is not OrderedDictionary pptr)
+                continue;
+            if (!TryGetPPtr(dict, entry.Key?.ToString() ?? string.Empty, out var fileId, out var pathId))
+                continue;
+            if (TryResolvePPtr(behaviour.assetsFile, fileId, pathId, out var obj) && obj is AssetStudio.TextAsset ta)
+                return ta;
+        }
+        return null;
+    }
+
     private static bool IsAtlasRow(AssetRow row)
     {
-        if (row.SourceAsset is not AssetStudio.TextAsset)
+        if (row.SourceAsset is AssetStudio.MonoBehaviour behaviour)
+        {
+            var className = GetMonoScriptClassName(behaviour) ?? string.Empty;
+            if (className.Contains("AtlasAsset", StringComparison.OrdinalIgnoreCase)
+                || className.Contains("Atlas", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        var textAsset = ResolveSpineTextAsset(row);
+        if (textAsset == null)
             return false;
 
         var name = row.Name ?? string.Empty;
@@ -2110,14 +2237,27 @@ public partial class MainPage : ContentPage
             || name.Contains("atlas", StringComparison.OrdinalIgnoreCase))
             return true;
 
-        // Bundle assets often drop the original extension. Recognize an atlas
-        // by its region layout as well so atlas + skel pairs still load.
-        return Live2DModel.LooksLikeAtlasText(GetTextAssetSample(row));
+        var sample = GetTextAssetSample(row) ;
+        if (string.IsNullOrWhiteSpace(sample) && row.SourceAsset is AssetStudio.MonoBehaviour)
+        {
+            var script = textAsset.m_Script ?? Array.Empty<byte>();
+            sample = Encoding.UTF8.GetString(script, 0, Math.Min(script.Length, 64 * 1024)).Replace("\0", string.Empty);
+        }
+        return Live2DModel.LooksLikeAtlasText(sample);
     }
 
     private static bool IsSkeletonRow(AssetRow row)
     {
-        if (row.SourceAsset is not AssetStudio.TextAsset)
+        if (row.SourceAsset is AssetStudio.MonoBehaviour behaviour)
+        {
+            var className = GetMonoScriptClassName(behaviour) ?? string.Empty;
+            if (className.Contains("SkeletonDataAsset", StringComparison.OrdinalIgnoreCase)
+                || className.Contains("SkeletonData", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        var textAsset = ResolveSpineTextAsset(row);
+        if (textAsset == null)
             return false;
 
         var name = row.Name ?? string.Empty;
@@ -2128,9 +2268,15 @@ public partial class MainPage : ContentPage
             return true;
 
         var sample = GetTextAssetSample(row);
+        if (string.IsNullOrWhiteSpace(sample) && row.SourceAsset is AssetStudio.MonoBehaviour)
+        {
+            var script = textAsset.m_Script ?? Array.Empty<byte>();
+            sample = Encoding.UTF8.GetString(script, 0, Math.Min(script.Length, 64 * 1024)).Replace("\0", string.Empty);
+        }
         return sample.Contains("\"bones\"", StringComparison.OrdinalIgnoreCase)
             || sample.Contains("\"slots\"", StringComparison.OrdinalIgnoreCase)
-            || sample.Contains("\"animations\"", StringComparison.OrdinalIgnoreCase);
+            || sample.Contains("\"animations\"", StringComparison.OrdinalIgnoreCase)
+            || sample.Contains("\"skeleton\"", StringComparison.OrdinalIgnoreCase);
     }
 
     // Prefer the current selection, but fall back to loaded assets: iOS
@@ -2146,8 +2292,8 @@ public partial class MainPage : ContentPage
             return null;
 
         var textures = rows.Where(row => row.SourceAsset is AssetStudio.Texture2D).ToList();
-        var textAssets = rows.Where(row => row.SourceAsset is AssetStudio.TextAsset).ToList();
-        if (textures.Count == 0 || textAssets.Count < 2)
+        var candidates = rows.Where(row => row.SourceAsset is AssetStudio.TextAsset || row.SourceAsset is AssetStudio.MonoBehaviour).ToList();
+        if (textures.Count == 0 || candidates.Count < 2)
             return null;
 
         Live2DSelection? best = null;
@@ -2159,7 +2305,7 @@ public partial class MainPage : ContentPage
             if (string.IsNullOrWhiteSpace(identity))
                 continue;
 
-            var matching = textAssets
+            var matching = candidates
                 .Where(row => IdentitiesMatch(identity, Live2DModel.IdentityKey(row.Name)))
                 .Distinct()
                 .ToList();
@@ -2284,18 +2430,24 @@ public partial class MainPage : ContentPage
         try
         {
             var texture = (AssetStudio.Texture2D)match.Texture.SourceAsset!;
-            var atlasAsset = (AssetStudio.TextAsset)match.Atlas.SourceAsset!;
-            var skeletonAsset = (AssetStudio.TextAsset)match.Skeleton.SourceAsset!;
+            var atlasTextAsset = ResolveSpineTextAsset(match.Atlas);
+            var skeletonTextAsset = ResolveSpineTextAsset(match.Skeleton);
+            if (atlasTextAsset == null || skeletonTextAsset == null)
+            {
+                StatusLabel.Text = "Could not resolve Spine atlas/skeleton data from the selected assets.";
+                Live2DStatusLabel.Text = StatusLabel.Text;
+                return;
+            }
 
             var texturePath = await Task.Run(() => MobileAssetExporter.Export(texture));
             _live2DTexturePath = texturePath;
             if (!IsCurrentLive2DSelection(match)) return;
 
             var atlasText = await Task.Run(() =>
-                Encoding.UTF8.GetString(atlasAsset.m_Script ?? Array.Empty<byte>()).Replace("\0", string.Empty));
+                Encoding.UTF8.GetString(atlasTextAsset.m_Script ?? Array.Empty<byte>()).Replace("\0", string.Empty));
             if (!IsCurrentLive2DSelection(match)) return;
 
-            var skeletonBytes = await Task.Run(() => skeletonAsset.m_Script ?? Array.Empty<byte>());
+            var skeletonBytes = await Task.Run(() => skeletonTextAsset.m_Script ?? Array.Empty<byte>());
             if (!IsCurrentLive2DSelection(match)) return;
 
             var atlasInfo = await Task.Run(() => Live2DModel.ParseAtlas(atlasText));
