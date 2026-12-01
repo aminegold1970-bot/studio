@@ -19,19 +19,33 @@ namespace AssetStudio
 
             if (shader.m_SubProgramBlob != null) //5.3 - 5.4
             {
-                var decompressedBytes = new byte[shader.decompressedSize];
-                LZ4Codec.Decode(shader.m_SubProgramBlob, decompressedBytes);
-                using (var blobReader = new BinaryReader(new MemoryStream(decompressedBytes)))
+                try
                 {
-                    var program = new ShaderProgram(blobReader, shader.version);
-                    program.Read(blobReader, 0);
-                    return header + program.Export(Encoding.UTF8.GetString(shader.m_Script));
+                    var decompressedBytes = new byte[shader.decompressedSize];
+                    LZ4Codec.Decode(shader.m_SubProgramBlob, decompressedBytes);
+                    using (var blobReader = new BinaryReader(new MemoryStream(decompressedBytes)))
+                    {
+                        var program = new ShaderProgram(blobReader, shader.version);
+                        program.Read(blobReader, 0);
+                        return header + program.Export(Encoding.UTF8.GetString(shader.m_Script));
+                    }
+                }
+                catch (Exception e)
+                {
+                    return header + $"// Failed to convert shader \"{shader.m_Name}\": {e.Message}\n";
                 }
             }
 
             if (shader.compressedBlob != null) //5.5 and up
             {
-                return header + ConvertSerializedShader(shader);
+                try
+                {
+                    return header + ConvertSerializedShader(shader);
+                }
+                catch (Exception e)
+                {
+                    return header + $"// Failed to convert shader \"{shader.m_Name}\": {e.Message}\n";
+                }
             }
 
             return header + Encoding.UTF8.GetString(shader.m_Script);
