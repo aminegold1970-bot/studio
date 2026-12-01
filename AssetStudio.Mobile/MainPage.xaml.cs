@@ -1002,6 +1002,31 @@ public partial class MainPage : ContentPage
         }
     }
 
+    private static byte[] ApplyTextureChannelMask(byte[] imageBytes, bool[] channels)
+    {
+        using var image = SixLabors.ImageSharp.Image.Load<Rgba32>(imageBytes);
+        var validChannel = channels.Count(channel => channel);
+        var disabledColor = validChannel == 1 && channels[3] ? byte.MaxValue : byte.MinValue;
+        image.ProcessPixelRows(accessor =>
+        {
+            for (var y = 0; y < accessor.Height; y++)
+            {
+                var row = accessor.GetRowSpan(y);
+                for (var x = 0; x < row.Length; x++)
+                {
+                    ref var pixel = ref row[x];
+                    if (!channels[0]) pixel.B = disabledColor;
+                    if (!channels[1]) pixel.G = disabledColor;
+                    if (!channels[2]) pixel.R = disabledColor;
+                    if (!channels[3]) pixel.A = byte.MaxValue;
+                }
+            }
+        });
+        using var output = new MemoryStream();
+        image.SaveAsPng(output);
+        return output.ToArray();
+    }
+
     private static void TryDeletePreviewFile(string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -1019,23 +1044,7 @@ public partial class MainPage : ContentPage
 
     private void TryDeleteLive2DTexture()
     {
-        var path = _live2DTexturePath;
         _live2DTexturePath = null;
-        if (string.IsNullOrWhiteSpace(path))
-            return;
-
-        try
-        {
-            if (File.Exists(path))
-                File.Delete(path);
-            var directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrWhiteSpace(directory) && Directory.Exists(directory)
-                && !Directory.EnumerateFileSystemEntries(directory).Any())
-                Directory.Delete(directory);
-        }
-        catch
-        {
-        }
     }
 
     public sealed class MetadataRow
@@ -2098,9 +2107,6 @@ public partial class MainPage : ContentPage
     private sealed record Live2DSelection(
         AssetRow Texture, AssetRow Atlas, AssetRow Skeleton, string Identity);
 
-    private async void OnLive2DButtonClicked(object? sender, EventArgs e) =>
-        await StartLive2DFromSelectionAsync();
-
     private void OnLive2DExitClicked(object? sender, EventArgs e)
     {
         ResetPreviewSurface();
@@ -2312,15 +2318,20 @@ public partial class MainPage : ContentPage
         if (rows.Count < 3)
             return null;
 
-        var textures = rows.Where(row => row.SourceAsset is AssetStudio.Texture2D).ToList();
+        var textures = rows.Where(row => row.SourceAsset is AssetStudio.Texture2D
+            && Path.GetExtension(GetLive2DAssetName(row)).Equals(".png", StringComparison.OrdinalIgnoreCase)).ToList();
         var candidates = rows
             .Where(row => row.SourceAsset is AssetStudio.TextAsset || row.SourceAsset is AssetStudio.MonoBehaviour)
             .ToList();
         if (textures.Count == 0 || candidates.Count < 2)
             return null;
 
-        var atlasRows = rows.Where(IsAtlasRow).ToList();
-        var skeletonRows = rows.Where(IsSkeletonRow).ToList();
+        var atlasRows = rows.Where(row => IsAtlasRow(row)
+            && (GetLive2DAssetName(row).EndsWith(".atlas", StringComparison.OrdinalIgnoreCase)
+                || GetLive2DAssetName(row).EndsWith(".atlas.txt", StringComparison.OrdinalIgnoreCase))).ToList();
+        var skeletonRows = rows.Where(row => IsSkeletonRow(row)
+            && (GetLive2DAssetName(row).EndsWith(".skel", StringComparison.OrdinalIgnoreCase)
+                || GetLive2DAssetName(row).EndsWith(".skel.bytes", StringComparison.OrdinalIgnoreCase))).ToList();
 
         foreach (var texture in textures)
         {
@@ -2357,15 +2368,14 @@ public partial class MainPage : ContentPage
     {
         if (string.IsNullOrWhiteSpace(first) || string.IsNullOrWhiteSpace(second))
             return false;
-        if (first.Equals(second, StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (first.Length < 4 || second.Length < 4)
-            return false;
-        return first.StartsWith(second, StringComparison.OrdinalIgnoreCase)
-            || second.StartsWith(first, StringComparison.OrdinalIgnoreCase);
+        return first.Equals(second, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void UpdateLive2DAvailability() => Live2DButton.IsVisible = FindSelectedLive2DSelection() != null;
+    private void UpdateLive2DAvailability()
+    {
+        if (FindSelectedLive2DSelection() != null && !Live2DFullScreenOverlay.IsVisible)
+            _ = StartLive2DFromSelectionAsync();
+    }
 
     private bool IsCurrentLive2DSelection(Live2DSelection match)
     {
@@ -2382,7 +2392,6 @@ public partial class MainPage : ContentPage
         if (match == null)
         {
             StatusLabel.Text = "Select a texture, atlas, and skeleton with the same name to use Live2D.";
-            Live2DButton.IsVisible = false;
             return;
         }
 
@@ -2417,8 +2426,7 @@ public partial class MainPage : ContentPage
                 return;
             }
 
-            var texturePath = await Task.Run(() => MobileAssetExporter.Export(texture));
-            _live2DTexturePath = texturePath;
+            var texturePng = await Task.Run(() => MobileAssetExporter.ExportTexturePreview(texture));
             if (!IsCurrentLive2DSelection(match)) return;
 
             var atlasText = await Task.Run(() =>
@@ -2430,7 +2438,7 @@ public partial class MainPage : ContentPage
 
             var atlasInfo = await Task.Run(() => Live2DModel.ParseAtlas(atlasText));
             var player = await Task.Run(() => SpinePreviewPlayer.Load(
-                skeletonBytes, atlasText, texturePath));
+                skeletonBytes, atlasText, texturePng));
             if (!IsCurrentLive2DSelection(match))
             {
                 player.Dispose();
@@ -4099,10 +4107,12 @@ public partial class MainPage : ContentPage
         // Serialized dumps are generated only when the Dump tab is opened.
         DumpText.Text = "Open the Dump tab to build the serialized dump…";
         _showingDump = false;
+        var hasLive2DSelection = FindSelectedLive2DSelection() != null;
         UpdateLive2DAvailability();
         RefreshPreviewSurfaceVisibility();
         StatusLabel.Text = $"{_selectedAssets.Count} selected · Preview: {row.Name}";
-        _ = PresentAssetPreviewAsync(row, previewCancellation.Token);
+        if (!hasLive2DSelection)
+            _ = PresentAssetPreviewAsync(row, previewCancellation.Token);
     }
 
     private async Task PresentAssetPreviewAsync(AssetRow row, CancellationToken cancellationToken = default)
@@ -4122,10 +4132,10 @@ public partial class MainPage : ContentPage
                     break;
                 case AssetStudio.Texture2D texture:
                     PreviewDetails.Text = "Decoding texture…";
-                    string? exportedPath = null;
+                    byte[]? previewBytes = null;
                     try
                     {
-                        exportedPath = await Task.Run(() => MobileAssetExporter.Export(texture));
+                        previewBytes = await Task.Run(() => MobileAssetExporter.ExportTexturePreview(texture));
                     }
                     catch (Exception ex)
                     {
@@ -4133,20 +4143,18 @@ public partial class MainPage : ContentPage
                         AssetErrorLog.Write("Texture preview", ex.Message);
                     }
                     if (cancellationToken.IsCancellationRequested || !IsActivePreview(row)) return;
-                    if (string.IsNullOrWhiteSpace(exportedPath))
+                    if (previewBytes == null || previewBytes.Length == 0)
                     {
                         StatusLabel.Text = "Unsupported image for preview";
                         break;
                     }
-                    var (previewPath, temporaryPreview) = await ApplyTextureChannelMaskAsync(exportedPath);
-                    if (cancellationToken.IsCancellationRequested || !IsActivePreview(row))
-                    {
-                        if (temporaryPreview) TryDeletePreviewFile(previewPath);
-                        return;
-                    }
-                    ShowTexturePreview(row.Name, ImageSource.FromFile(previewPath), texture.m_Width,
-                        texture.m_Height, texture.m_TextureFormat.ToString(), imagePath: previewPath,
-                        temporaryPreviewPath: temporaryPreview ? previewPath : null,
+                    if (!_textureChannels.All(channel => channel))
+                        previewBytes = await Task.Run(() => ApplyTextureChannelMask(previewBytes!, _textureChannels.ToArray()));
+                    if (cancellationToken.IsCancellationRequested || !IsActivePreview(row)) return;
+                    var imageData = previewBytes!;
+                    ShowTexturePreview(row.Name,
+                        ImageSource.FromStream(() => new MemoryStream(imageData, writable: false)), texture.m_Width,
+                        texture.m_Height, texture.m_TextureFormat.ToString(),
                         supportsChannelToggles: true,
                         metadata: CreateTextureMetadataRows(
                             texture.m_Width,
@@ -5141,7 +5149,6 @@ public partial class MainPage : ContentPage
             text,
             item.Summary);
         ScriptAssemblyActionsRow.IsVisible = false;
-        Live2DButton.IsVisible = false;
         ShowPreviewPaneForCurrentSelection(presentSelectedAsset: false);
         StatusLabel.Text = $"Selected class: {item.Name} ({item.Id})";
     }

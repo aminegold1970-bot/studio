@@ -37,11 +37,11 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
     public static SpinePreviewPlayer Load(
         byte[] skeletonBytes,
         string atlasText,
-        string texturePath)
+        byte[] texturePng)
     {
         ArgumentNullException.ThrowIfNull(skeletonBytes);
         ArgumentNullException.ThrowIfNull(atlasText);
-        ArgumentException.ThrowIfNullOrWhiteSpace(texturePath);
+        ArgumentNullException.ThrowIfNull(texturePng);
 
         var pose = CreatePose(skeletonBytes, atlasText);
         try
@@ -49,10 +49,13 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
             if (pose.Info.BoneCount == 0)
                 throw new InvalidDataException(
                     "The selected skeleton parsed with 0 bones. The selected TextAsset is not the model's Spine skeleton.");
-            var regions = LoadAtlasRegions(texturePath, Live2DModel.ParseAtlas(atlasText));
+            var atlas = Live2DModel.ParseAtlas(atlasText);
+            var regions = LoadAtlasRegions(texturePng, atlas);
             if (regions.Count == 0)
-                throw new InvalidDataException("The selected atlas has no regions that fit the selected texture.");
-            return new SpinePreviewPlayer(pose, regions, File.ReadAllBytes(texturePath));
+                throw new InvalidDataException(
+                    $"Atlas '{atlas.PageName}' has {atlas.Regions.Count} regions ({atlas.PageWidth}×{atlas.PageHeight} page), " +
+                    $"but none fit the selected PNG ({GetImageSize(texturePng)}). Select the PNG packed with this atlas.");
+            return new SpinePreviewPlayer(pose, regions, texturePng);
         }
         catch
         {
@@ -271,10 +274,10 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
     }
 
     private static Dictionary<string, byte[]> LoadAtlasRegions(
-        string texturePath,
+        byte[] texturePng,
         Live2DModel.AtlasInfo atlas)
     {
-        using var texture = SixLabors.ImageSharp.Image.Load<Rgba32>(texturePath);
+        using var texture = SixLabors.ImageSharp.Image.Load<Rgba32>(texturePng);
         // Some bundled NIKKE atlases omit page-level size metadata. Since the
         // matching texture is selected alongside the atlas, its dimensions are
         // the authoritative fallback for converting atlas coordinates to pixels.
@@ -308,6 +311,12 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
         }
 
         return result;
+    }
+
+    private static string GetImageSize(byte[] png)
+    {
+        using var image = SixLabors.ImageSharp.Image.Load<Rgba32>(png);
+        return $"{image.Width}×{image.Height}";
     }
 
     private interface ISpinePose : IDisposable

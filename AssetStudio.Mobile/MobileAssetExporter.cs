@@ -28,6 +28,13 @@ internal static class MobileAssetExporter
         return WriteAssetFile(asset, data, extension);
     }
 
+    public static byte[] ExportTexturePreview(AssetStudio.Texture2D texture)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        var (data, _) = ExportTexture(texture, CancellationToken.None);
+        return data;
+    }
+
     public static MobileSingleExportResult ExportForShare(
         AssetStudio.Object asset,
         MobileExportKind kind,

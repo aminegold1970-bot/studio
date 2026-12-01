@@ -150,18 +150,14 @@
                     <VerticalStackLayout Spacing="9">
                         <Label x:Name="PreviewTitle" Text="Preview" TextColor="{AppThemeBinding Light=#202020, Dark=#F2F2F2}" FontSize="16" FontAttributes="Bold"/>
                         <Label x:Name="PreviewKind" Text="Select an asset" TextColor="{AppThemeBinding Light=#666666, Dark=#A8A8A8}" FontSize="11"/>
-                        <Button x:Name="Live2DButton" Text="Live2D" Clicked="OnLive2DButtonClicked" IsVisible="False"
-                                Style="{StaticResource TabButton}" HorizontalOptions="Start"
-                                AutomationProperties.Name="Start Live2D viewer"
-                                SemanticProperties.Hint="Available when matching texture, atlas and skeleton assets are loaded"/>
                         <Border x:Name="ImagePreviewFrame" IsVisible="False" BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1E1E1E}" Stroke="{AppThemeBinding Light=#C8C8C8, Dark=#3F3F3F}" StrokeThickness="1" Padding="6">
                             <Grid RowDefinitions="Auto,Auto" RowSpacing="6">
                                 <Grid Grid.Row="0" HeightRequest="230">
                                     <Image x:Name="AssetImagePreview" Aspect="AspectFit" HeightRequest="230"/>
                                     <Label x:Name="ImageInfoOverlay" IsVisible="False" InputTransparent="True"
                                            HorizontalOptions="Start" VerticalOptions="Start"
-                                           Margin="6" Padding="6,4" MaxLines="10"
-                                           BackgroundColor="#66FFFFFF" TextColor="#202020"
+                                            Margin="0" Padding="0" MaxLines="10"
+                                            BackgroundColor="Transparent" TextColor="{AppThemeBinding Light=#202020, Dark=#F2F2F2}"
                                            FontSize="10" LineBreakMode="WordWrap"/>
                                 </Grid>
                                 <HorizontalStackLayout x:Name="TextureActionsRow" Grid.Row="1" Spacing="6" IsVisible="False">
