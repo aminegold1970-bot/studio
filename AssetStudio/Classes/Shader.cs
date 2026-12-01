@@ -795,7 +795,7 @@ namespace AssetStudio
         {
             var version = reader.version;
 
-            if (version[0] > 2020 || (version[0] == 2020 && version[1] >= 2)) //2020.2 and up
+            if ((version[0] > 2020 || (version[0] == 2020 && version[1] >= 2)) && version[0] < 6000) //2020.2 - 2023.x
             {
                 int numEditorDataHash = reader.ReadInt32();
                 m_EditorDataHash = new Hash128[numEditorDataHash];
@@ -1017,72 +1017,71 @@ namespace AssetStudio
 
         public Shader(ObjectReader reader) : base(reader)
         {
-            // Unity 6 uses a different serialized shader layout. Reading it with the
-            // older rules desynchronizes the object stream, so keep only the base
-            // object name and skip the remaining payload.
-            if (version[0] >= 6000)
+            var start = reader.Position;
+            try
             {
-                Logger.Verbose($"Skipping Shader manual parsing for Unity {version[0]}.{version[1]}");
-                reader.Position = reader.byteStart + reader.byteSize;
-                return;
-            }
-
-            if (version[0] == 5 && version[1] >= 5 || version[0] > 5) //5.5 and up
-            {
-                m_ParsedForm = new SerializedShader(reader);
-                platforms = reader.ReadUInt32Array().Select(x => (ShaderCompilerPlatform)x).ToArray();
-                if (version[0] > 2019 || (version[0] == 2019 && version[1] >= 3)) //2019.3 and up
+                if (version[0] == 5 && version[1] >= 5 || version[0] > 5) //5.5 and up
                 {
-                    offsets = reader.ReadUInt32ArrayArray();
-                    compressedLengths = reader.ReadUInt32ArrayArray();
-                    decompressedLengths = reader.ReadUInt32ArrayArray();
+                    m_ParsedForm = new SerializedShader(reader);
+                    platforms = reader.ReadUInt32Array().Select(x => (ShaderCompilerPlatform)x).ToArray();
+                    if (version[0] > 2019 || (version[0] == 2019 && version[1] >= 3)) //2019.3 and up
+                    {
+                        offsets = reader.ReadUInt32ArrayArray();
+                        compressedLengths = reader.ReadUInt32ArrayArray();
+                        decompressedLengths = reader.ReadUInt32ArrayArray();
+                    }
+                    else
+                    {
+                        offsets = reader.ReadUInt32Array().Select(x => new[] { x }).ToArray();
+                        compressedLengths = reader.ReadUInt32Array().Select(x => new[] { x }).ToArray();
+                        decompressedLengths = reader.ReadUInt32Array().Select(x => new[] { x }).ToArray();
+                    }
+                    compressedBlob = reader.ReadUInt8Array();
+                    reader.AlignStream();
+
+                    if ((version[0] == 2021 && version[1] > 3) ||
+                        (version[0] == 2021 && version[1] == 3 && version[2] >= 12) || //2021.3.12f1 and up
+                        (version[0] == 2022 && version[1] > 1) ||
+                        (version[0] == 2022 && version[1] == 1 && version[2] >= 21)) //2022.1.21f1 and up
+                    {
+                        stageCounts = reader.ReadUInt32Array();
+                    }
+
+                    var m_DependenciesCount = reader.ReadInt32();
+                    for (int i = 0; i < m_DependenciesCount; i++)
+                    {
+                        new PPtr<Shader>(reader);
+                    }
+
+                    if (version[0] >= 2018)
+                    {
+                        var m_NonModifiableTexturesCount = reader.ReadInt32();
+                        for (int i = 0; i < m_NonModifiableTexturesCount; i++)
+                        {
+                            var first = reader.ReadAlignedString();
+                            new PPtr<Texture>(reader);
+                        }
+                    }
+
+                    var m_ShaderIsBaked = reader.ReadBoolean();
+                    reader.AlignStream();
                 }
                 else
                 {
-                    offsets = reader.ReadUInt32Array().Select(x => new[] { x }).ToArray();
-                    compressedLengths = reader.ReadUInt32Array().Select(x => new[] { x }).ToArray();
-                    decompressedLengths = reader.ReadUInt32Array().Select(x => new[] { x }).ToArray();
-                }
-                compressedBlob = reader.ReadUInt8Array();
-                reader.AlignStream();
-
-                if ((version[0] == 2021 && version[1] > 3) ||
-                    (version[0] == 2021 && version[1] == 3 && version[2] >= 12) || //2021.3.12f1 and up
-                    (version[0] == 2022 && version[1] > 1) ||
-                    (version[0] == 2022 && version[1] == 1 && version[2] >= 21)) //2022.1.21f1 and up
-                {
-                    stageCounts = reader.ReadUInt32Array();
-                }
-
-                var m_DependenciesCount = reader.ReadInt32();
-                for (int i = 0; i < m_DependenciesCount; i++)
-                {
-                    new PPtr<Shader>(reader);
-                }
-
-                if (version[0] >= 2018)
-                {
-                    var m_NonModifiableTexturesCount = reader.ReadInt32();
-                    for (int i = 0; i < m_NonModifiableTexturesCount; i++)
+                    m_Script = reader.ReadUInt8Array();
+                    reader.AlignStream();
+                    var m_PathName = reader.ReadAlignedString();
+                    if (version[0] == 5 && version[1] >= 3) //5.3 - 5.4
                     {
-                        var first = reader.ReadAlignedString();
-                        new PPtr<Texture>(reader);
+                        decompressedSize = reader.ReadUInt32();
+                        m_SubProgramBlob = reader.ReadUInt8Array();
                     }
                 }
-
-                var m_ShaderIsBaked = reader.ReadBoolean();
-                reader.AlignStream();
             }
-            else
+            catch (Exception e)
             {
-                m_Script = reader.ReadUInt8Array();
-                reader.AlignStream();
-                var m_PathName = reader.ReadAlignedString();
-                if (version[0] == 5 && version[1] >= 3) //5.3 - 5.4
-                {
-                    decompressedSize = reader.ReadUInt32();
-                    m_SubProgramBlob = reader.ReadUInt8Array();
-                }
+                Logger.Warning($"Shader '{m_Name}' could not be fully parsed: {e.Message}");
+                reader.Position = reader.byteStart + reader.byteSize;
             }
         }
     }
