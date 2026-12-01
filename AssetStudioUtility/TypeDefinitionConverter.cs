@@ -286,15 +286,31 @@ namespace AssetStudio
                         nodes.AddRange(new TypeDefinitionConverter(typeDef, Helper, indent + 1).ConvertToTypeTreeNodes());
                         break;
                     default:
-                        throw new NotSupportedException($"Serialized Unity type '{typeRef.FullName}' has no type-tree mapping.");
+                        {
+                            var typeDef = typeRef.Resolve();
+                            if (typeDef != null)
+                            {
+                                nodes.Add(new TypeTreeNode(typeRef.Name, name, indent, align));
+                                var typeDefinitionConverter = new TypeDefinitionConverter(typeDef, Helper, indent + 1);
+                                nodes.AddRange(typeDefinitionConverter.ConvertToTypeTreeNodes());
+                            }
+                            else
+                            {
+                                Helper.AddPPtr(nodes, name, indent);
+                            }
+                            break;
+                        }
                 }
             }
             else
             {
                 nodes.Add(new TypeTreeNode(typeRef.Name, name, indent, align));
                 var typeDef = typeRef.Resolve();
-                var typeDefinitionConverter = new TypeDefinitionConverter(typeDef, Helper, indent + 1);
-                nodes.AddRange(typeDefinitionConverter.ConvertToTypeTreeNodes());
+                if (typeDef != null)
+                {
+                    var typeDefinitionConverter = new TypeDefinitionConverter(typeDef, Helper, indent + 1);
+                    nodes.AddRange(typeDefinitionConverter.ConvertToTypeTreeNodes());
+                }
             }
 
             return nodes;

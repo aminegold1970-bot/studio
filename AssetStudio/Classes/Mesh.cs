@@ -1125,7 +1125,8 @@ namespace AssetStudio
                 }
                 else
                 {
-                    throw new NotSupportedException("Failed getting triangles. Submesh topology is lines or points.");
+                    // Lines/points are not representable as triangle faces; keep indices empty.
+                    m_SubMesh.indexCount = 0;
                 }
             }
         }
