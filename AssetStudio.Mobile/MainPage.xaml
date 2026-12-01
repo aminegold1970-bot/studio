@@ -321,7 +321,7 @@
                        TextColor="#79B8FF" FontSize="12"/>
                 <Label x:Name="Live2DDetailsLabel" Text=""
                        TextColor="#D0D0D8" FontSize="11" LineBreakMode="WordWrap"/>
-                <Label Text="Spine 4.0/4.1 · Mesh deformation and clipping are approximated."
+                <Label Text="Spine 4.0/4.1 · Mesh deformation is rendered; clipping attachments are not supported."
                        TextColor="#8D8D98" FontSize="10"/>
             </VerticalStackLayout>
         </Grid>

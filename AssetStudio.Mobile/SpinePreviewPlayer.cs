@@ -11,24 +11,27 @@ namespace AssetStudioMobile;
 
 /// <summary>
 /// Small CPU-side Spine preview for the mobile app. It evaluates Spine poses
-/// with the matching runtime and draws atlas-backed region attachments. Mesh
-/// attachments are displayed as transformed atlas quads; their per-vertex
-/// deformation and clipping are not implemented by MAUI Graphics.
+/// with the matching runtime and draws atlas-backed region and mesh
+/// attachments. Meshes are rasterized triangle-by-triangle with their Spine
+/// world vertices and atlas UVs; clipping attachments are not implemented.
 /// </summary>
 internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
 {
     private readonly ISpinePose _pose;
     private readonly Dictionary<string, byte[]> _regionPngs;
+    private readonly byte[] _atlasPng;
     private readonly Dictionary<string, Microsoft.Maui.Graphics.IImage> _regions = new(StringComparer.Ordinal);
     private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private Microsoft.Maui.Graphics.IImage? _atlasImage;
     private bool _disposed;
 
     public Live2DModel.SkeletonInfo SkeletonInfo => _pose.Info;
 
-    private SpinePreviewPlayer(ISpinePose pose, Dictionary<string, byte[]> regions)
+    private SpinePreviewPlayer(ISpinePose pose, Dictionary<string, byte[]> regions, byte[] atlasPng)
     {
         _pose = pose;
         _regionPngs = regions;
+        _atlasPng = atlasPng;
     }
 
     public static SpinePreviewPlayer Load(
@@ -49,7 +52,7 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
             var regions = LoadAtlasRegions(texturePath, Live2DModel.ParseAtlas(atlasText));
             if (regions.Count == 0)
                 throw new InvalidDataException("The selected atlas has no regions that fit the selected texture.");
-            return new SpinePreviewPlayer(pose, regions);
+            return new SpinePreviewPlayer(pose, regions, File.ReadAllBytes(texturePath));
         }
         catch
         {
@@ -84,6 +87,12 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
 
         foreach (var part in parts)
         {
+            if (part.MeshVertices != null && part.MeshUvs != null && part.MeshTriangles != null)
+            {
+                DrawMesh(canvas, part, screenCenterX, screenCenterY, centerX, centerY, scale);
+                continue;
+            }
+
             if (!_regionPngs.TryGetValue(part.RegionName, out var png))
                 continue;
             if (!_regions.TryGetValue(part.RegionName, out var image))
@@ -112,10 +121,117 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
             return;
         _disposed = true;
         _pose.Dispose();
+        _atlasImage?.Dispose();
+        _atlasImage = null;
         foreach (var image in _regions.Values)
             image.Dispose();
         _regions.Clear();
         _regionPngs.Clear();
+    }
+
+    private void DrawMesh(
+        ICanvas canvas,
+        SpinePartPose part,
+        float screenCenterX,
+        float screenCenterY,
+        float worldCenterX,
+        float worldCenterY,
+        float scale)
+    {
+        var vertices = part.MeshVertices!;
+        var uvs = part.MeshUvs!;
+        var triangles = part.MeshTriangles!;
+        if (vertices.Length < 6 || uvs.Length < vertices.Length || triangles.Length < 3)
+            return;
+
+        if (_atlasImage == null)
+        {
+            using var stream = new MemoryStream(_atlasPng, writable: false);
+            _atlasImage = PlatformImage.FromStream(stream);
+        }
+
+        var textureWidth = _atlasImage.Width;
+        var textureHeight = _atlasImage.Height;
+        if (textureWidth <= 0 || textureHeight <= 0)
+            return;
+
+        canvas.Alpha = Math.Clamp(part.Alpha, 0f, 1f);
+        for (var i = 0; i + 2 < triangles.Length; i += 3)
+        {
+            var a = triangles[i];
+            var b = triangles[i + 1];
+            var c = triangles[i + 2];
+            var vertexCount = vertices.Length / 2;
+            if ((uint)a >= vertexCount || (uint)b >= vertexCount || (uint)c >= vertexCount)
+                continue;
+
+            var uvA = a * 2;
+            var uvB = b * 2;
+            var uvC = c * 2;
+            var sourceAx = uvs[uvA] * textureWidth;
+            var sourceAy = uvs[uvA + 1] * textureHeight;
+            var sourceBx = uvs[uvB] * textureWidth;
+            var sourceBy = uvs[uvB + 1] * textureHeight;
+            var sourceCx = uvs[uvC] * textureWidth;
+            var sourceCy = uvs[uvC + 1] * textureHeight;
+
+            var destAx = screenCenterX + (vertices[uvA] - worldCenterX) * scale;
+            var destAy = screenCenterY - (vertices[uvA + 1] - worldCenterY) * scale;
+            var destBx = screenCenterX + (vertices[uvB] - worldCenterX) * scale;
+            var destBy = screenCenterY - (vertices[uvB + 1] - worldCenterY) * scale;
+            var destCx = screenCenterX + (vertices[uvC] - worldCenterX) * scale;
+            var destCy = screenCenterY - (vertices[uvC + 1] - worldCenterY) * scale;
+
+            if (!TryCreateTextureTransform(
+                    sourceAx, sourceAy, sourceBx, sourceBy, sourceCx, sourceCy,
+                    destAx, destAy, destBx, destBy, destCx, destCy,
+                    out var transform))
+                continue;
+
+            var clip = new PathF();
+            clip.MoveTo(destAx, destAy);
+            clip.LineTo(destBx, destBy);
+            clip.LineTo(destCx, destCy);
+            clip.Close();
+
+            canvas.SaveState();
+            canvas.ClipPath(clip);
+            canvas.ConcatenateTransform(transform);
+            canvas.DrawImage(_atlasImage, 0, 0, textureWidth, textureHeight);
+            canvas.RestoreState();
+        }
+    }
+
+    private static bool TryCreateTextureTransform(
+        float sx0, float sy0, float sx1, float sy1, float sx2, float sy2,
+        float dx0, float dy0, float dx1, float dy1, float dx2, float dy2,
+        out System.Numerics.Matrix3x2 transform)
+    {
+        var sourceDx1 = sx1 - sx0;
+        var sourceDy1 = sy1 - sy0;
+        var sourceDx2 = sx2 - sx0;
+        var sourceDy2 = sy2 - sy0;
+        var determinant = sourceDx1 * sourceDy2 - sourceDx2 * sourceDy1;
+        if (!float.IsFinite(determinant) || MathF.Abs(determinant) < 0.0001f)
+        {
+            transform = default;
+            return false;
+        }
+
+        var inverse = 1f / determinant;
+        var destDx1 = dx1 - dx0;
+        var destDy1 = dy1 - dy0;
+        var destDx2 = dx2 - dx0;
+        var destDy2 = dy2 - dy0;
+        var m11 = (destDx1 * sourceDy2 - destDx2 * sourceDy1) * inverse;
+        var m21 = (sourceDx1 * destDx2 - sourceDx2 * destDx1) * inverse;
+        var m12 = (destDy1 * sourceDy2 - destDy2 * sourceDy1) * inverse;
+        var m22 = (sourceDx1 * destDy2 - sourceDx2 * destDy1) * inverse;
+        var m31 = dx0 - sx0 * m11 - sy0 * m21;
+        var m32 = dy0 - sx0 * m12 - sy0 * m22;
+        transform = new System.Numerics.Matrix3x2(m11, m12, m21, m22, m31, m32);
+        return float.IsFinite(m11) && float.IsFinite(m12) && float.IsFinite(m21)
+            && float.IsFinite(m22) && float.IsFinite(m31) && float.IsFinite(m32);
     }
 
     private static ISpinePose CreatePose(byte[] bytes, string atlasText)
@@ -172,8 +288,8 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
         {
             var x = (int)MathF.Round(region.X * scaleX);
             var y = (int)MathF.Round(region.Y * scaleY);
-            var width = (int)MathF.Round((region.Rotated ? region.Height : region.Width) * scaleX);
-            var height = (int)MathF.Round((region.Rotated ? region.Width : region.Height) * scaleY);
+            var width = (int)MathF.Round(region.Width * scaleX);
+            var height = (int)MathF.Round(region.Height * scaleY);
 
             x = Math.Clamp(x, 0, texture.Width);
             y = Math.Clamp(y, 0, texture.Height);
@@ -211,7 +327,10 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
         float MinX,
         float MinY,
         float MaxX,
-        float MaxY);
+        float MaxY,
+        float[]? MeshVertices = null,
+        float[]? MeshUvs = null,
+        int[]? MeshTriangles = null);
 
     private static SpinePartPose MakePose(
         string name, float[] vertices, float alpha, bool axisAligned = false)
@@ -307,7 +426,12 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
                         continue;
                     var vertices = new float[count];
                     mesh.ComputeWorldVertices(slot, 0, count, vertices, 0, 2);
-                    parts.Add(MakePose(meshInfo.name, vertices, slot.A * mesh.A, axisAligned: true));
+                    parts.Add(MakePose(meshInfo.name, vertices, slot.A * mesh.A, axisAligned: true) with
+                    {
+                        MeshVertices = vertices,
+                        MeshUvs = mesh.UVs,
+                        MeshTriangles = mesh.Triangles
+                    });
                 }
             }
             return parts;
@@ -380,7 +504,12 @@ internal sealed class SpinePreviewPlayer : IDrawable, IDisposable
                         continue;
                     var vertices = new float[count];
                     mesh.ComputeWorldVertices(slot, 0, count, vertices, 0, 2);
-                    parts.Add(MakePose(meshInfo.name, vertices, slot.A * mesh.A, axisAligned: true));
+                    parts.Add(MakePose(meshInfo.name, vertices, slot.A * mesh.A, axisAligned: true) with
+                    {
+                        MeshVertices = vertices,
+                        MeshUvs = mesh.UVs,
+                        MeshTriangles = mesh.Triangles
+                    });
                 }
             }
             return parts;
